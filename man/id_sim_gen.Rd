@@ -90,7 +90,16 @@ Length must match the number of columns in \code{item_miss_cov} matrix.}
 
 \item{latent_space}{Whether to use the latent space formulation of the ideal point model
 \code{FALSE} by default. NOTE: currently, the package only has estimation for a
-binary response with the latent space formulation.}
+binary response with the latent space formulation. The positions of the persons
+(in time-varying models, their starting positions) are then drawn from the same
+generalized Beta distribution as the item positions (\code{discrim_reg_lb},
+\code{discrim_reg_upb}, \code{discrim_reg_scale} and \code{discrim_reg_shape}), so that persons and
+items share a space. A person outside the range of the item positions has an
+ideal point the data can't identify, because the person intercept absorbs its
+distance to the items. The person and item intercepts are drawn from Normal(0, 0.5)
+(instead of using \code{ideal_pts_sd} and \code{diff_sd}): there is no coefficient on the
+distances, so wider intercepts would swamp them and leave little information
+about the positions.}
 
 \item{absence_discrim_sd}{The SD of the discrimination parameters for the inflated model}
 
@@ -139,7 +148,8 @@ time points x \code{num_dim - 1}), \code{true_reg_discrim_d} and \code{true_abs_
 }}
 
 \item{diff_sd}{The SD of the difficulty parameters (bill/item intercepts)
-for both missing and observed parameters (beta and omega)}
+for both missing and observed parameters (beta and omega). With \code{latent_space=TRUE},
+the item and person intercepts instead have SD 0.5 (see \code{latent_space}).}
 
 \item{time_points}{The number of time points for time-varying legislator/person parameters}
 
@@ -150,7 +160,8 @@ or '\code{splines}' for a spline (see parameters \code{spline_knots} and \code{s
 \item{time_sd}{The standard deviation of the change in ideal points over time (should be low relative to
 \code{ideal_pts_sd})}
 
-\item{ideal_pts_sd}{The SD for the person/person ideal points}
+\item{ideal_pts_sd}{The SD for the person/person ideal points (not used with
+\code{latent_space=TRUE}; see \code{latent_space})}
 
 \item{prior_type}{The statistical distribution that generates the data for
 ideal point parameters (alpha) and difficulty intercepts (beta and omega). Currently only

@@ -37,7 +37,16 @@
 #' `'normal'`, `'lognormal'`, `'ordbeta'` or `'binomial'`
 #' @param latent_space Whether to use the latent space formulation of the ideal point model 
 #' `FALSE` by default. NOTE: currently, the package only has estimation for a 
-#' binary response with the latent space formulation.
+#' binary response with the latent space formulation. The positions of the persons
+#' (in time-varying models, their starting positions) are then drawn from the same
+#' generalized Beta distribution as the item positions (`discrim_reg_lb`,
+#' `discrim_reg_upb`, `discrim_reg_scale` and `discrim_reg_shape`), so that persons and
+#' items share a space. A person outside the range of the item positions has an
+#' ideal point the data can't identify, because the person intercept absorbs its
+#' distance to the items. The person and item intercepts are drawn from Normal(0, 0.5)
+#' (instead of using `ideal_pts_sd` and `diff_sd`): there is no coefficient on the
+#' distances, so wider intercepts would swamp them and leave little information
+#' about the positions.
 #' @param absence_discrim_sd The SD of the discrimination parameters for the inflated model
 #' @param absence_diff_mean The mean intercept for the inflated model; increasing it will lower the total number of
 #' missing data
@@ -71,14 +80,16 @@
 #' `num_dim - 1`) in the `simul_data` slot of the result. Corresponds to `num_dim` in
 #' [id_estimate()].
 #' @param diff_sd The SD of the difficulty parameters (bill/item intercepts)
-#' for both missing and observed parameters (beta and omega)
+#' for both missing and observed parameters (beta and omega). With `latent_space=TRUE`,
+#' the item and person intercepts instead have SD 0.5 (see `latent_space`).
 #' @param time_points The number of time points for time-varying legislator/person parameters
 #' @param time_process The process used to generate the ideal points: either `'random'` 
 #' for a random walk, `'AR'` for an AR1 process, `'GP'` for a Gaussian process, 
 #' or '`splines`' for a spline (see parameters `spline_knots` and `spline_degree`).
 #' @param time_sd The standard deviation of the change in ideal points over time (should be low relative to 
 #' `ideal_pts_sd`)
-#' @param ideal_pts_sd The SD for the person/person ideal points
+#' @param ideal_pts_sd The SD for the person/person ideal points (not used with
+#' `latent_space=TRUE`; see `latent_space`)
 #' @param prior_type The statistical distribution that generates the data for
 #' ideal point parameters (alpha) and difficulty intercepts (beta and omega). Currently only 
 #' 'gaussian' is supported.
@@ -301,7 +312,11 @@ id_sim_gen <- function(num_person=20,num_items=50,
   # First simulate ideal points for person/legislators/bills
   # Bill difficulty parameters are fixed because they are not entirely interesting (they represent intercepts)
 
-  absence_diff <- prior_func(params=list(N=num_items,mean=absence_diff_mean,sd=diff_sd))
+  # latent-space models: the person and item intercepts have SD 0.5, so that
+  # they don't swamp the distances between persons and items
+  int_sd <- if(latent_space) 0.5 else diff_sd
+
+  absence_diff <- prior_func(params=list(N=num_items,mean=absence_diff_mean,sd=int_sd))
   #Discrimination parameters more important because they reflect how much information a bill contributes
   # need to make some of them negative to reflect the switching nature of policies
   #absence_discrim <- prior_func(params=list(N=num_items,mean=1,sd=absence_discrim_sd)) * if_else(runif(num_items-1)>0.5,1,-1)
@@ -327,6 +342,18 @@ id_sim_gen <- function(num_person=20,num_items=50,
 
   # person ideal points common to both types of models (absence and regular)
   
+  # positions of persons: with latent_space, from the same generalized beta
+  # distribution as the item positions, so that persons and items share a space
+  # (the persons' distances to the items then identify their ideal points)
+  draw_persons <- function() {
+    if(latent_space) {
+      .genbeta_sample(n=num_person, alpha=discrim_reg_scale, beta=discrim_reg_shape,
+                      lb=discrim_reg_lb, lb_offset=discrim_reg_upb - discrim_reg_lb)
+    } else {
+      prior_func(params=list(N=num_person,mean=0,sd=ideal_pts_sd))
+    }
+  }
+
   # ideal points of persons on one dimension (persons x time points), with the
   # parameters of their time process. cov_value is the effect of the person
   # covariates, which only shift dimension 1.
@@ -340,7 +367,7 @@ id_sim_gen <- function(num_person=20,num_items=50,
     ideal_pts_mean <- NULL
 
     if(time_points==1) {
-      ideal_pts <- as.matrix(prior_func(params=list(N=num_person,mean=0,sd=ideal_pts_sd)) + cov_value)
+      ideal_pts <- as.matrix(draw_persons() + cov_value)
       drift <- 0
       ar_adj <- 0
       time_sd_all <- NULL
@@ -351,7 +378,7 @@ id_sim_gen <- function(num_person=20,num_items=50,
         drift <- 0
         ar_adj <- 0
       
-        ideal_pts_mean <- prior_func(params=list(N=num_person,mean=0,sd=ideal_pts_sd))
+        ideal_pts_mean <- draw_persons()
         gp_rho_gen <- rexp(n=num_person,gp_rho) # rho parameter in GPs
         gp_alpha_gen <- rexp(n=num_person,gp_alpha)
       
@@ -435,7 +462,7 @@ id_sim_gen <- function(num_person=20,num_items=50,
         ar_adj <- NULL
       
       } else {
-        ideal_t1 <- prior_func(params=list(N=num_person,mean=0,sd=ideal_pts_sd))
+        ideal_t1 <- draw_persons()
         if(time_process=='AR') {
           # random AR parameters
 
@@ -447,7 +474,7 @@ id_sim_gen <- function(num_person=20,num_items=50,
           ar_adj <- rep(1,num_person)
         }
         # drift parameters
-        drift <- prior_func(params=list(N=num_person,mean=0,sd=ideal_pts_sd))
+        drift <- draw_persons()
       
         time_sd_all <- rexp(num_person, 1/time_sd)
       
@@ -555,7 +582,7 @@ id_sim_gen <- function(num_person=20,num_items=50,
     # give the person intercepts the same SD as the person ideal points
     # although not time-varying, time constant
     
-    ls_int_abs <- prior_func(params=list(N=num_person,mean=0,sd=ideal_pts_sd))
+    ls_int_abs <- prior_func(params=list(N=num_person,mean=0,sd=0.5))
     
     # use latent-space formulation for likelihood
 
@@ -575,7 +602,7 @@ id_sim_gen <- function(num_person=20,num_items=50,
     
   }
 
-  reg_diff <- prior_func(params=list(N=num_items,mean=0,sd=diff_sd))
+  reg_diff <- prior_func(params=list(N=num_items,mean=0,sd=int_sd))
   if(discrim_corr != 0) {
 
     reg_discrim <- discrim_reg_lb + (discrim_reg_upb - discrim_reg_lb) *
@@ -599,7 +626,7 @@ id_sim_gen <- function(num_person=20,num_items=50,
     # give the person intercepts the same SD as the person ideal points
     # although not time-varying, time constant
     
-    ls_int <- prior_func(params=list(N=num_person,mean=0,sd=ideal_pts_sd))
+    ls_int <- prior_func(params=list(N=num_person,mean=0,sd=0.5))
     
       pr_vote <- sapply(1:length(person_points),function(n) {
         ls_int[person_points[n]] + reg_diff[item_points[n]] -
