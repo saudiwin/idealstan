@@ -144,16 +144,7 @@ item_time_ids <- distinct(bin_irt_2pl_sim@score_matrix, item_id, time_id)
     mutate(item_id=factor(1:n()))
   
   item_time_ids <- left_join(item_time_ids, true_item)
-  
-  # need to cut
-  
-  item_time_ids <- mutate(item_time_ids,
-                          time_id=as.numeric(time_id),
-                          time_period=as.numeric(cut(time_id, 2, 
-                                          labels=c(1,2)))) %>% 
-    group_by(time_period) %>% 
-    filter(discrim %in% c(max(discrim),min(discrim)))
-  
+
   # need to convert to beta regression parameters
   
   get_gbeta_shapes <- function(y, a = -1, b = +1, phi = 100,
@@ -170,6 +161,8 @@ item_time_ids <- distinct(bin_irt_2pl_sim@score_matrix, item_id, time_id)
                           scale=get_gbeta_shapes(discrim, return="beta",phi=200))
   
   
+  # pin the two items with the highest and the two with the lowest true
+  # discriminations (four different items)
   high_ids <- arrange(ungroup(item_time_ids), desc(discrim)) %>% slice(c(1:2))
   low_ids <- arrange(ungroup(item_time_ids), discrim) %>% slice(c(1:2))
 
@@ -221,8 +214,7 @@ new_data <- bin_irt_2pl_est@score_data@func_args$score_data
 
 c1 <- id_post_pred(bin_irt_2pl_est, newdata=new_data)
 
-  id_plot_ppc(bin_irt_2pl_est,ppc_pred=c1,combine_item=FALSE,
-              prompt_plot=FALSE)
+  id_plot_ppc(bin_irt_2pl_est,ppc_pred=c1)
 
 ```
 
@@ -331,8 +323,7 @@ new_data <- bin_irt_2pl_cov_est@score_data@func_args$score_data
 
 c1 <- id_post_pred(bin_irt_2pl_cov_est, newdata=new_data)
 
-  id_plot_ppc(bin_irt_2pl_cov_est,ppc_pred=c1,combine_item=FALSE,
-              prompt_plot=FALSE)
+  id_plot_ppc(bin_irt_2pl_cov_est,ppc_pred=c1)
 
 ```
 
@@ -412,7 +403,7 @@ id_plot_sims(bin_irt_2pl_abs_est)
 
 bin_irt_2pl_abs_est %>% 
   id_post_pred %>% 
-  id_plot_ppc(bin_irt_2pl_abs_est,ppc_pred=.,combine_item=FALSE,prompt_plot=FALSE)
+  id_plot_ppc(bin_irt_2pl_abs_est,ppc_pred=.)
 
 ```
 
@@ -537,6 +528,10 @@ ord_irt_grm_est <- id_estimate(idealdata=ord_irt_grm_sim,
                               restrict_ind_low = as.character(sort(ord_irt_grm_sim@simul_data$true_person,
                                                                    decreasing=F,
                                                         index=T)$ix[1]),
+                              fix_high=sort(ord_irt_grm_sim@simul_data$true_person,
+                                                                     decreasing=T)[1],
+                              fix_low=sort(ord_irt_grm_sim@simul_data$true_person,
+                                                                   decreasing=F)[1],
                                fixtype='prefix')
 id_plot_rhats(ord_irt_grm_est)
 sim_results_list[[length(sim_results_list) + 1]] <- collect_sim_results(ord_irt_grm_est, "Ordinal GRM", 5)
@@ -587,6 +582,10 @@ ord_irt_grm_abs_est <- id_estimate(idealdata=ord_irt_grm_abs_sim,
                               restrict_ind_low = as.character(sort(ord_irt_grm_abs_sim@simul_data$true_person,
                                                                    decreasing=F,
                                                         index=T)$ix[1]),
+                              fix_high=sort(ord_irt_grm_abs_sim@simul_data$true_person,
+                                                                     decreasing=T)[1],
+                              fix_low=sort(ord_irt_grm_abs_sim@simul_data$true_person,
+                                                                   decreasing=F)[1],
                                fixtype='prefix')
 id_plot_rhats(ord_irt_grm_abs_est)
 sim_results_list[[length(sim_results_list) + 1]] <- collect_sim_results(ord_irt_grm_abs_est, "Inflated Ordinal GRM", 6)
@@ -1091,7 +1090,7 @@ ordbeta_abs_est %>%
 
 ordbeta_abs_est %>% 
   id_post_pred(output='missing') %>% 
-  id_plot_ppc(ordbeta_abs_est,ppc_pred=.,combine_item=FALSE)
+  id_plot_ppc(ordbeta_abs_est,ppc_pred=.)
 
 ```
 

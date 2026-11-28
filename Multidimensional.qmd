@@ -1,0 +1,667 @@
+---
+title: "Multidimensional Ideal Points and Correlated Discriminations"
+author: "Robert Kubinec"
+output:
+  rmarkdown::html_vignette:
+    toc: true
+vignette: >
+  %\VignetteIndexEntry{Multidimensional Ideal Points and Correlated Discriminations}
+  %\VignetteEngine{quarto::html}
+  %\VignetteEncoding{UTF-8}
+---
+
+```{r setup, include=FALSE, cache=FALSE}
+knitr::opts_chunk$set(echo = TRUE, warning = FALSE, message = FALSE,
+                      fig.align = 'center', fig.width = 6, fig.height = 5)
+
+library(idealstan)
+library(dplyr)
+library(tidyr)
+library(ggplot2)
+library(tinytable)
+library(loo)
+# for the UN General Assembly example
+library(unvotes)
+library(countrycode)
+
+options(cmdstanr_warn_inits = FALSE)
+
+# settings shared by every model in this vignette: 2 chains, with the cores
+# divided between them for within-chain parallelization, and the default number
+# of iterations. Lower n_iter and n_warmup for a quicker (rougher) run.
+n_chains <- 2
+n_cores <- 8
+n_iter <- 1000
+n_warmup <- 1000
+```
+
+## Data
+
+```{r data}
+# The 114th Senate roll-call votes that come with the package, in long form: one
+# row per senator per roll call.
+data('senate114')
+
+# Absences become missing values, and the outcome becomes 0 (No) / 1 (Yes).
+senate114$cast_code <- ifelse(senate114$cast_code == "Absent", NA,
+                              as.integer(senate114$cast_code) - 1L)
+
+table(senate114$cast_code, useNA = "ifany")
+
+# An idealdata object with senators as persons, roll calls as items and party as
+# the group.
+senate_data <- id_make(senate114,
+                       outcome_disc = 'cast_code',
+                       person_id = 'bioname',
+                       item_id = 'rollnumber',
+                       group_id = 'party_code')
+```
+
+## Choosing the senators to pin
+
+```{r pins}
+# One row per senator, with their DW-NOMINATE scores (included in the data from
+# voteview.com). These only guide the choice of the senators to pin; the models
+# don't use them.
+senators <- distinct(senate114, bioname, party_code, nominate_dim1, nominate_dim2)
+
+# A model with D dimensions pins D + 1 persons. Two of them identify dimension 1:
+# they are pinned at fix_high and fix_low on dimension 1 and at 0 on dimension 2.
+# The third identifies dimension 2: it is pinned at fix_high on dimension 2 and at
+# 0 on dimension 1. So pick senators who are extreme on their own dimension and
+# close to 0 on the other one.
+pin_high <- senators$bioname[which.max(senators$nominate_dim1 - abs(senators$nominate_dim2))]
+pin_low <- senators$bioname[which.min(senators$nominate_dim1 + abs(senators$nominate_dim2))]
+pin_dim2 <- senators$bioname[which.max(senators$nominate_dim2 - abs(senators$nominate_dim1))]
+
+# The value to pin them at. idealstan bounds the discriminations to (-1, 1), so
+# for votes that split the parties almost perfectly the ideal points have to
+# spread out widely, to about +/-7 on dimension 1 in these data. Pins near the
+# centre of that space barely constrain how it rotates, and with pins at +/-1 the
+# chains don't agree on dimension 2. Pins at +/-6 put the pinned senators near
+# the edges of the space, where they identify the rotation. The dimension-2
+# senator is pinned at the same value (fix_high) on dimension 2.
+pin_value <- 6
+
+filter(senators, bioname %in% c(pin_high, pin_low, pin_dim2)) |>
+  mutate(role = case_when(bioname == pin_high ~ "dimension 1, high",
+                          bioname == pin_low ~ "dimension 1, low",
+                          TRUE ~ "dimension 2")) |>
+  tt()
+```
+
+## A one-dimensional model
+
+```{r fit_1d}
+# The standard binary 2-PL (model 1), with absences dropped, as a baseline. Only
+# the two dimension-1 senators are pinned, at +pin_value and -pin_value.
+sen_1d <- id_estimate(senate_data,
+                      model_type = 1,
+                      fixtype = 'prefix',
+                      restrict_ind_high = pin_high,
+                      restrict_ind_low = pin_low,
+                      fix_high = pin_value,
+                      fix_low = -pin_value,
+                      nchains = n_chains, ncores = n_cores,
+                      niters = n_iter, warmup = n_warmup,
+                      seed = 84520)
+
+id_plot_rhats(sen_1d)
+```
+
+## A two-dimensional model
+
+```{r fit_2d}
+# The same model with two dimensions (num_dim = 2). restrict_ind_dim names the
+# senator who identifies dimension 2; with const_type = "persons" (the default) the
+# pinned persons fix the location, scale and rotation of the space.
+sen_2d <- id_estimate(senate_data,
+                      model_type = 1,
+                      num_dim = 2,
+                      fixtype = 'prefix',
+                      restrict_ind_high = pin_high,
+                      restrict_ind_low = pin_low,
+                      restrict_ind_dim = pin_dim2,
+                      fix_high = pin_value,
+                      fix_low = -pin_value,
+                      nchains = n_chains, ncores = n_cores,
+                      niters = n_iter, warmup = n_warmup,
+                      seed = 84520)
+
+# convergence of all the parameters, both dimensions included
+id_plot_rhats(sen_2d)
+```
+
+```{r plot_2d_by_dim, fig.height=8}
+# The ideal points on each dimension, with the plotting function used for
+# one-dimensional models: dim picks the dimension.
+id_plot_persons(sen_2d, dim = 1, person_ci_alpha = 0.2) +
+  ggtitle('Dimension 1')
+
+id_plot_persons(sen_2d, dim = 2, person_ci_alpha = 0.2) +
+  ggtitle('Dimension 2')
+```
+
+```{r plot_2d_space, fig.height=6}
+# The summary of a multidimensional model has one row per person and dimension,
+# with a Dimension column. Spread it out to one row per senator to plot the
+# two-dimensional space, labelling the pinned senators.
+ideal_2d <- summary(sen_2d) |>
+  select(Person, Group, Dimension, `Posterior Median`) |>
+  pivot_wider(names_from = Dimension, values_from = `Posterior Median`,
+              names_prefix = "dim_")
+
+ggplot(ideal_2d, aes(x = dim_1, y = dim_2, colour = Group)) +
+  geom_point() +
+  geom_text(data = filter(ideal_2d, Person %in% c(pin_high, pin_low, pin_dim2)),
+            aes(label = Person), vjust = -0.8, size = 3, show.legend = FALSE) +
+  scale_colour_manual(values = c(D = 'blue', R = 'red', I = 'darkgreen')) +
+  theme_minimal() +
+  labs(x = "Dimension 1", y = "Dimension 2", colour = "Party")
+```
+
+```{r compare_nominate}
+# How the two dimensions line up with DW-NOMINATE's, and how the one-dimensional
+# model's ideal points line up with both.
+ideal_1d <- summary(sen_1d) |>
+  select(Person, one_dim = `Posterior Median`)
+
+comparison <- ideal_2d |>
+  left_join(ideal_1d, by = "Person") |>
+  left_join(senators, by = c("Person" = "bioname"))
+
+tibble(
+  Estimate = c("2-D model, dimension 1", "2-D model, dimension 2", "1-D model"),
+  `Cor. with NOMINATE dimension 1` = c(cor(comparison$dim_1, comparison$nominate_dim1),
+                                       cor(comparison$dim_2, comparison$nominate_dim1),
+                                       cor(comparison$one_dim, comparison$nominate_dim1)),
+  `Cor. with NOMINATE dimension 2` = c(cor(comparison$dim_1, comparison$nominate_dim2),
+                                       cor(comparison$dim_2, comparison$nominate_dim2),
+                                       cor(comparison$one_dim, comparison$nominate_dim2))
+) |>
+  tt(digits = 2)
+```
+
+```{r items_dim2}
+# The item summary also has a Dimension column. The roll calls that load most
+# strongly on dimension 2, with the bill and the result of the vote from the data
+# (in a non-inflated model, only the "Non-Inflated" item parameters are used).
+votes <- distinct(senate114, rollnumber, date, bill_number, vote_result) |>
+  mutate(`Item Name` = as.character(rollnumber))
+
+summary(sen_2d, pars = 'items') |>
+  filter(`Item Type` == "Non-Inflated Discrimination", Dimension == 2) |>
+  arrange(desc(abs(`Posterior Median`))) |>
+  slice(1:10) |>
+  left_join(votes, by = "Item Name") |>
+  select(`Item Name`, `Posterior Median`, date, bill_number, vote_result) |>
+  tt(digits = 2)
+```
+
+```{r ppc_2d}
+# Posterior predictive check of the two-dimensional model: id_post_pred draws
+# votes from the posterior predictive distribution, and id_plot_ppc compares their
+# distribution with the observed votes.
+pred_2d <- id_post_pred(sen_2d)
+id_plot_ppc(sen_2d, ppc_pred = pred_2d)
+```
+
+```{r loo_compare}
+# Does the second dimension improve the fit? Compare the models' expected
+# predictive accuracy with approximate leave-one-out cross-validation. id_post_pred
+# with type = 'log_lik' returns the pointwise log-likelihood, and derive_chain()
+# gives the chain of each draw for the relative efficiencies.
+ll_1d <- id_post_pred(sen_1d, type = 'log_lik')
+ll_2d <- id_post_pred(sen_2d, type = 'log_lik')
+
+loo_1d <- loo(ll_1d, r_eff = relative_eff(exp(ll_1d), chain_id = derive_chain(ll_1d)))
+loo_2d <- loo(ll_2d, r_eff = relative_eff(exp(ll_2d), chain_id = derive_chain(ll_2d)))
+
+loo_compare(list(`1-D` = loo_1d, `2-D` = loo_2d))
+```
+
+## Identifying the dimensions with items
+
+```{r item_pins}
+# The rotation can instead be identified with items (const_type = "items"). The
+# discriminations are then lower triangular: the item in restrict_ind_high gets a
+# discrimination of 0 on dimension 2, and the item in restrict_ind_dim gets a
+# strongly positive discrimination on dimension 2. Pick, from the person-identified
+# fit, the roll calls that best fit that pattern.
+discrim_2d <- summary(sen_2d, pars = 'items') |>
+  filter(`Item Type` == "Non-Inflated Discrimination") |>
+  select(`Item Name`, Dimension, `Posterior Median`) |>
+  pivot_wider(names_from = Dimension, values_from = `Posterior Median`,
+              names_prefix = "dim_")
+
+item_high <- discrim_2d$`Item Name`[which.max(discrim_2d$dim_1 - abs(discrim_2d$dim_2))]
+item_low <- discrim_2d$`Item Name`[which.min(discrim_2d$dim_1)]
+item_dim2 <- setdiff(discrim_2d$`Item Name`[order(-discrim_2d$dim_2)],
+                     c(item_high, item_low))[1]
+
+filter(votes, `Item Name` %in% c(item_high, item_low, item_dim2)) |>
+  select(`Item Name`, date, bill_number, vote_result) |>
+  tt()
+```
+
+```{r fit_2d_items}
+# The same two-dimensional model, identified with the three roll calls. With
+# const_type = "items", the pins are set with restrict_N_high/restrict_sd_high (and
+# the _low versions) rather than fix_high/fix_low; the defaults are used here.
+sen_2d_items <- id_estimate(senate_data,
+                            model_type = 1,
+                            num_dim = 2,
+                            fixtype = 'prefix',
+                            const_type = 'items',
+                            restrict_ind_high = item_high,
+                            restrict_ind_low = item_low,
+                            restrict_ind_dim = item_dim2,
+                            nchains = n_chains, ncores = n_cores,
+                            niters = n_iter, warmup = n_warmup,
+                            seed = 84520)
+
+id_plot_rhats(sen_2d_items)
+```
+
+```{r compare_identification}
+# The two identifications give the same space up to a rotation, rescaling and
+# shift, so regress each dimension of the person-identified fit on both dimensions
+# of the item-identified one. An R^2 near 1 means the spaces agree.
+ideal_2d_items <- summary(sen_2d_items) |>
+  select(Person, Dimension, `Posterior Median`) |>
+  pivot_wider(names_from = Dimension, values_from = `Posterior Median`,
+              names_prefix = "item_dim_") |>
+  left_join(ideal_2d, by = "Person")
+
+tibble(
+  `Person-identified dimension` = 1:2,
+  `R^2 on the item-identified dimensions` = c(
+    summary(lm(dim_1 ~ item_dim_1 + item_dim_2, data = ideal_2d_items))$r.squared,
+    summary(lm(dim_2 ~ item_dim_1 + item_dim_2, data = ideal_2d_items))$r.squared)
+) |>
+  tt(digits = 3)
+```
+
+## Correlated discriminations
+
+```{r fit_corr}
+# A one-dimensional model with absences as a missing-data (hurdle) process
+# (model 2). Each roll call then has two discriminations: one for the vote, and one
+# for whether the senator shows up. First without, then with a correlation between
+# them (discrim_corr = TRUE): a Gaussian copula with one correlation, discrim_rho,
+# shared by all roll calls. Each discrimination keeps its usual prior as its
+# marginal distribution.
+sen_abs <- id_estimate(senate_data,
+                       model_type = 2,
+                       fixtype = 'prefix',
+                       restrict_ind_high = pin_high,
+                       restrict_ind_low = pin_low,
+                       fix_high = pin_value,
+                       fix_low = -pin_value,
+                       nchains = n_chains, ncores = n_cores,
+                       niters = n_iter, warmup = n_warmup,
+                       seed = 84520)
+
+sen_corr <- id_estimate(senate_data,
+                        model_type = 2,
+                        discrim_corr = TRUE,
+                        fixtype = 'prefix',
+                        restrict_ind_high = pin_high,
+                        restrict_ind_low = pin_low,
+                        fix_high = pin_value,
+                        fix_low = -pin_value,
+                        nchains = n_chains, ncores = n_cores,
+                        niters = n_iter, warmup = n_warmup,
+                        seed = 84520)
+
+id_plot_rhats(sen_corr)
+```
+
+```{r rho_summary}
+# The posterior of the correlation, and how many roll calls inform it (only items
+# with a missing-data model do).
+summary(sen_corr, pars = 'discrim_corr') |>
+  tt(digits = 2)
+```
+
+```{r rho_prior_posterior}
+# The posterior draws of the correlation against its prior. By default
+# (rho + 1)/2 ~ Beta(discrim_corr_eta, discrim_corr_eta) with discrim_corr_eta = 2,
+# so the density of rho is dbeta((rho + 1)/2, 2, 2) / 2. Absences are rare in
+# these data (about 3% of the votes), so check how far the data move the
+# correlation away from its prior.
+rho_draws <- tibble(rho = as.numeric(summary(sen_corr, pars = 'discrim_corr',
+                                              aggregated = FALSE)))
+
+ggplot(rho_draws, aes(x = rho)) +
+  geom_density(aes(colour = "Posterior")) +
+  stat_function(aes(colour = "Prior"),
+                fun = function(r) dbeta((r + 1) / 2, 2, 2) / 2) +
+  xlim(-1, 1) +
+  theme_minimal() +
+  labs(x = "Correlation of vote and absence discriminations", y = "Density",
+       colour = NULL)
+```
+
+```{r discrim_scatter}
+# Each roll call's vote discrimination against its absence discrimination, from
+# the models without and with the correlation.
+discrims <- bind_rows(
+  `Without correlation` = summary(sen_abs, pars = 'items'),
+  `With correlation` = summary(sen_corr, pars = 'items'),
+  .id = "Model") |>
+  filter(`Item Type` %in% c("Non-Inflated Discrimination", "Inflated Discrimination")) |>
+  select(Model, `Item Name`, `Item Type`, `Posterior Median`) |>
+  pivot_wider(names_from = `Item Type`, values_from = `Posterior Median`)
+
+ggplot(discrims, aes(x = `Non-Inflated Discrimination`, y = `Inflated Discrimination`)) +
+  geom_point(alpha = 0.5) +
+  facet_wrap(~ Model) +
+  theme_minimal() +
+  labs(x = "Vote discrimination", y = "Absence discrimination")
+```
+
+```{r compare_corr}
+# How much the correlation changes the ideal points, and whether it improves the
+# expected predictive accuracy.
+ideal_abs <- summary(sen_abs) |> select(Person, without = `Posterior Median`)
+ideal_corr <- summary(sen_corr) |> select(Person, with = `Posterior Median`)
+ideal_both <- left_join(ideal_abs, ideal_corr, by = "Person")
+
+cor(ideal_both$without, ideal_both$with)
+
+ll_abs <- id_post_pred(sen_abs, type = 'log_lik')
+ll_corr <- id_post_pred(sen_corr, type = 'log_lik')
+
+loo_abs <- loo(ll_abs, r_eff = relative_eff(exp(ll_abs), chain_id = derive_chain(ll_abs)))
+loo_corr <- loo(ll_corr, r_eff = relative_eff(exp(ll_corr), chain_id = derive_chain(ll_corr)))
+
+loo_compare(list(`Without correlation` = loo_abs, `With correlation` = loo_corr))
+```
+
+```{r both_features}
+#| eval: false
+# The two features can be combined. In a two-dimensional model with correlated
+# discriminations, the vote and absence discriminations on both dimensions share
+# the one correlation, discrim_rho (not run here).
+sen_2d_corr <- id_estimate(senate_data,
+                           model_type = 2,
+                           num_dim = 2,
+                           discrim_corr = TRUE,
+                           fixtype = 'prefix',
+                           restrict_ind_high = pin_high,
+                           restrict_ind_low = pin_low,
+                           restrict_ind_dim = pin_dim2,
+                           fix_high = pin_value,
+                           fix_low = -pin_value,
+                           nchains = n_chains, ncores = n_cores,
+                           niters = n_iter, warmup = n_warmup,
+                           seed = 84520)
+```
+
+## Correlated missing data: the UN General Assembly
+
+```{r un_data}
+# Roll-call votes in the UN General Assembly from the unvotes package (Erik
+# Voeten's data), for the 72nd to 74th sessions (2017 to 2019), the most recent
+# in the package. un_votes has one row per country per roll call, but only for
+# votes that were cast (yes, abstain or no): absences are left out.
+un_rc <- filter(un_roll_calls, session %in% 72:74)
+
+un_cast <- inner_join(un_votes, select(un_rc, rcid, session), by = "rcid") |>
+  # the data still call Serbia by the name of the state it succeeded
+  mutate(country = if_else(country == "Yugoslavia", "Serbia", country))
+
+# Put the absences back. A country counts as a member in a session if it cast at
+# least one vote in it (all 193 members did in each of these sessions), and as
+# absent from the roll calls of that session it has no vote on.
+un_long <- distinct(un_cast, country, session) |>
+  inner_join(select(un_rc, rcid, session), by = "session",
+             relationship = "many-to-many") |>
+  left_join(select(un_cast, rcid, country, vote), by = c("rcid", "country")) |>
+  mutate(
+    # an ordinal outcome, No < Abstain < Yes, with absences as missing values
+    outcome = case_when(vote == "no" ~ 0L,
+                        vote == "abstain" ~ 1L,
+                        vote == "yes" ~ 2L),
+    # World Bank region, used as the group in the plots
+    region = countrycode(country, "country.name", "region"))
+
+table(un_long$vote, useNA = "ifany")
+```
+
+```{r un_absence}
+# How often each country is absent. Absences are more common than in the Senate
+# (8% of the votes), and a few countries miss most roll calls.
+un_absent <- un_long |>
+  group_by(country) |>
+  summarise(absent = mean(is.na(outcome)))
+
+ggplot(un_absent, aes(x = absent)) +
+  geom_histogram(binwidth = 0.02) +
+  theme_minimal() +
+  labs(x = "Share of roll calls the country was absent from",
+       y = "Number of countries")
+
+slice_max(un_absent, absent, n = 10) |>
+  tt(digits = 2)
+```
+
+```{r un_make}
+# In the missing-data model, whether a country votes depends only on its ideal
+# point and the roll call's parameters: there is no country-level propensity to
+# be absent. So a country that misses most votes for reasons that have nothing
+# to do with the resolutions (a small mission, for example) can only be fit by
+# moving its ideal point, and the countries that rarely attend end up at one end
+# of the scale. Keep the countries absent from at most 20% of the roll calls.
+max_absent <- 0.2
+
+un_keep <- filter(un_absent, absent <= max_absent)$country
+
+# the number of countries kept, of 193
+length(un_keep)
+
+# Many resolutions pass almost unanimously, and they say little about where the
+# countries stand. Drop the lopsided roll calls, where fewer than 2.5% of the
+# votes cast by these countries differ from the most common vote (the cut-off
+# commonly used in roll-call scaling).
+un_lopsided <- un_long |>
+  filter(country %in% un_keep, !is.na(vote)) |>
+  group_by(rcid) |>
+  summarise(minority = 1 - max(table(vote)) / n())
+
+un_rcids <- filter(un_lopsided, minority >= 0.025)$rcid
+
+# the number of roll calls kept, of 309
+length(un_rcids)
+
+un_data <- id_make(filter(un_long, country %in% un_keep, rcid %in% un_rcids),
+                   outcome_disc = 'outcome',
+                   person_id = 'country',
+                   item_id = 'rcid',
+                   group_id = 'region')
+```
+
+```{r un_pins}
+# Pin the United States at the high end and, at the low end, the country that
+# votes with it least often among those absent from fewer than 5% of the roll
+# calls (a pinned country's position comes from its own votes, so pin countries
+# that vote nearly every time).
+us_votes <- filter(un_long, country == "United States") |>
+  select(rcid, us_vote = vote)
+
+un_agree <- un_long |>
+  filter(!is.na(vote), country %in% un_keep) |>
+  left_join(us_votes, by = "rcid") |>
+  group_by(country) |>
+  summarise(agree_us = mean(vote == us_vote)) |>
+  left_join(un_absent, by = "country")
+
+un_pin_high <- "United States"
+un_pin_low <- un_agree |>
+  filter(absent < 0.05) |>
+  slice_min(agree_us, n = 1) |>
+  pull(country)
+
+slice_min(un_agree, agree_us, n = 8) |>
+  tt(digits = 2)
+
+# The countries spread out from about -15 to +20 in these data, and with pins at +/-3
+# the fit can fold (the United States stays at its pin while Israel goes to the
+# other end of the scale). Pin the two countries near where they fall in the
+# space.
+un_pin_value <- 10
+```
+
+```{r un_fit}
+# Three ordinal (rating-scale) models of the same votes. The rating-scale model
+# shares its cutpoints across roll calls; the graded response model (models 5 and
+# 6) gives each roll call its own, but some roll calls have no abstentions or no
+# No votes, which leaves their cutpoints with no data.
+# - un_mar (model 3) drops the absences, which treats them as missing at random;
+# - un_abs (model 4) adds the missing-data model, so each roll call has a
+#   discrimination for the vote and one for whether a country is absent;
+# - un_corr (model 4 with discrim_corr = TRUE) also correlates the two
+#   discriminations across roll calls with discrim_rho.
+un_fit <- function(model_type, discrim_corr = FALSE) {
+  id_estimate(un_data,
+              model_type = model_type,
+              discrim_corr = discrim_corr,
+              fixtype = 'prefix',
+              restrict_ind_high = un_pin_high,
+              restrict_ind_low = un_pin_low,
+              fix_high = un_pin_value,
+              fix_low = -un_pin_value,
+              nchains = n_chains, ncores = n_cores,
+              niters = n_iter, warmup = n_warmup,
+              seed = 84520)
+}
+
+un_mar <- un_fit(3)
+un_abs <- un_fit(4)
+un_corr <- un_fit(4, discrim_corr = TRUE)
+
+id_plot_rhats(un_corr)
+```
+
+```{r un_rho}
+# The posterior of the correlation against its prior (see rho_prior_posterior
+# above).
+summary(un_corr, pars = 'discrim_corr') |>
+  tt(digits = 2)
+
+un_rho_draws <- tibble(rho = as.numeric(summary(un_corr, pars = 'discrim_corr',
+                                                 aggregated = FALSE)))
+
+ggplot(un_rho_draws, aes(x = rho)) +
+  geom_density(aes(colour = "Posterior")) +
+  stat_function(aes(colour = "Prior"),
+                fun = function(r) dbeta((r + 1) / 2, 2, 2) / 2) +
+  xlim(-1, 1) +
+  theme_minimal() +
+  labs(x = "Correlation of vote and absence discriminations", y = "Density",
+       colour = NULL)
+```
+
+```{r un_discrim_scatter}
+# Each roll call's vote discrimination against its absence discrimination, from
+# the models without and with the correlation. The roll calls coded as being
+# about the Palestinian conflict, where the United States and Israel are usually
+# in a small minority, are coloured separately.
+palestine <- filter(un_roll_call_issues, issue == "Palestinian conflict")$rcid
+
+un_discrims <- bind_rows(
+  `Without correlation` = summary(un_abs, pars = 'items'),
+  `With correlation` = summary(un_corr, pars = 'items'),
+  .id = "Model") |>
+  filter(`Item Type` %in% c("Non-Inflated Discrimination", "Inflated Discrimination")) |>
+  select(Model, roll_call = Parameter, `Item Type`, `Posterior Median`) |>
+  pivot_wider(names_from = `Item Type`, values_from = `Posterior Median`) |>
+  mutate(Model = factor(Model, levels = c("Without correlation", "With correlation")),
+         Issue = ifelse(roll_call %in% palestine, "Palestinian conflict", "Other"))
+
+ggplot(un_discrims, aes(x = `Non-Inflated Discrimination`, y = `Inflated Discrimination`)) +
+  geom_point(aes(colour = Issue), alpha = 0.6) +
+  facet_wrap(~ Model) +
+  theme_minimal() +
+  labs(x = "Vote discrimination", y = "Absence discrimination", colour = NULL)
+```
+
+```{r un_items_absence}
+# The roll calls whose absences are most strongly related to the countries' ideal
+# points (the largest absence discriminations in absolute value), with the
+# resolution and how many of the countries in the model were absent.
+un_items_abs <- summary(un_corr, pars = 'items') |>
+  filter(`Item Type` == "Inflated Discrimination") |>
+  mutate(rcid = as.numeric(Parameter)) |>
+  slice_max(abs(`Posterior Median`), n = 10)
+
+un_long |>
+  filter(country %in% un_keep) |>
+  group_by(rcid) |>
+  summarise(absent = mean(is.na(outcome))) |>
+  inner_join(select(un_items_abs, rcid, absence_discrim = `Posterior Median`), by = "rcid") |>
+  left_join(un_rc, by = "rcid") |>
+  # some roll calls have no short title, so use the start of the description
+  mutate(resolution = coalesce(short, paste0(substr(descr, 1, 100), "..."))) |>
+  select(rcid, date, unres, resolution, absent, absence_discrim) |>
+  arrange(desc(abs(absence_discrim))) |>
+  tt(digits = 2)
+```
+
+```{r un_ideal_points, fig.height=16}
+# The countries' ideal points from the model with the correlation, with their
+# 5% to 95% posterior intervals, coloured by region.
+summary(un_corr) |>
+  left_join(distinct(un_long, Person = country, region), by = "Person") |>
+  ggplot(aes(x = `Posterior Median`, y = reorder(Person, `Posterior Median`))) +
+  geom_pointrange(aes(xmin = `Low Posterior Interval`, xmax = `High Posterior Interval`,
+                      colour = region), size = 0.1) +
+  theme_minimal() +
+  theme(axis.text.y = element_text(size = 5), legend.position = "bottom") +
+  guides(colour = guide_legend(ncol = 2)) +
+  labs(x = "Ideal point", y = NULL, colour = NULL)
+```
+
+```{r un_compare}
+# How the ideal points change when the absences are modelled, and again when the
+# discriminations are correlated, with each country's absence rate.
+un_ideal <- list(dropped = un_mar, modelled = un_abs, correlated = un_corr) |>
+  lapply(function(fit) summary(fit) |> select(country = Person, est = `Posterior Median`)) |>
+  bind_rows(.id = "absences") |>
+  pivot_wider(names_from = absences, values_from = est) |>
+  left_join(un_absent, by = "country")
+
+cor(select(un_ideal, dropped, modelled, correlated, absent))
+
+ggplot(un_ideal, aes(x = dropped, y = modelled)) +
+  geom_abline(linetype = 2) +
+  geom_point(aes(colour = absent)) +
+  scale_colour_viridis_c() +
+  theme_minimal() +
+  labs(x = "Ideal point, absences dropped (model 3)",
+       y = "Ideal point, absences modelled (model 4)",
+       colour = "Share absent")
+
+# the countries whose ideal points move the most when the absences are modelled
+un_ideal |>
+  mutate(modelled_minus_dropped = modelled - dropped,
+         correlated_minus_modelled = correlated - modelled) |>
+  slice_max(abs(modelled_minus_dropped), n = 10) |>
+  tt(digits = 2)
+```
+
+```{r un_loo}
+# Whether the correlation improves the expected predictive accuracy. Only the two
+# models with the missing-data model are compared: model 3 doesn't predict the
+# absences, so its log-likelihood covers fewer observations.
+ll_un_abs <- id_post_pred(un_abs, type = 'log_lik')
+ll_un_corr <- id_post_pred(un_corr, type = 'log_lik')
+
+loo_un_abs <- loo(ll_un_abs, r_eff = relative_eff(exp(ll_un_abs),
+                                                  chain_id = derive_chain(ll_un_abs)))
+loo_un_corr <- loo(ll_un_corr, r_eff = relative_eff(exp(ll_un_corr),
+                                                    chain_id = derive_chain(ll_un_corr)))
+
+loo_compare(list(`Without correlation` = loo_un_abs, `With correlation` = loo_un_corr))
+```

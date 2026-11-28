@@ -62,6 +62,7 @@ inst/stan_files/.*\.cc$
 issue26.csv
 Package_Introduction.qmd
 Time_Series.qmd
+^Multidimensional\.qmd$
 Meta
 rw_sim.rds
 spline_sim.rds
