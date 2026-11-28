@@ -140,10 +140,7 @@
   # check if ordinal categories exist in the data if model_id>1
   
   if(any(c(3,4,5,6) %in% idealdata@score_matrix$model_id)) {
-    if(is.null(idealdata@score_matrix$ordered_id) || !is.numeric(idealdata@score_matrix$ordered_id)) {
-      stop("If you have an ordered categorical variable in a multi-distribution model, you must include a column in the data with the number of ordered categories for each row in the data.\n
-             See id_make documentation for more info.")
-    }
+    idealdata@score_matrix$ordered_id <- .ordinal_cats(idealdata)
   } else {
     idealdata@score_matrix$ordered_id <- 0
   }
@@ -729,9 +726,21 @@
   } else {
     
     sax_pred <- remove_list$sax_pred[out_list$this_data$orig_order,,drop=FALSE]
-    
+
   }
-  
+
+  # Stan's id_params() and id_params2() give the pinned persons or items their
+  # values and pin SDs in index order, so put the pins in index order (the names
+  # of restrict_ind_high and restrict_ind_low hold the values)
+  o_high <- order(restrict_ind_high)
+  o_low <- order(restrict_ind_low)
+  if(length(restrict_sd_high)==length(o_high)) restrict_sd_high <- restrict_sd_high[o_high]
+  if(length(restrict_N_high)==length(o_high)) restrict_N_high <- restrict_N_high[o_high]
+  if(length(restrict_sd_low)==length(o_low)) restrict_sd_low <- restrict_sd_low[o_low]
+  if(length(restrict_N_low)==length(o_low)) restrict_N_low <- restrict_N_low[o_low]
+  restrict_ind_high <- restrict_ind_high[o_high]
+  restrict_ind_low <- restrict_ind_low[o_low]
+
   this_data <- list(N=remove_list$N,
                     N_cont=remove_list$N_cont,
                     N_int=remove_list$N_int,
@@ -810,8 +819,8 @@
                     num_restrict_low=length(restrict_ind_low),
                     restrict_high=as.integer(restrict_ind_high),
                     restrict_low=as.integer(restrict_ind_low),
-                    fix_high=as.integer(names(restrict_ind_high)),
-                    fix_low=as.integer(names(restrict_ind_low)),
+                    fix_high=as.numeric(names(restrict_ind_high)),
+                    fix_low=as.numeric(names(restrict_ind_low)),
                     pos_discrim=as.integer(sign(discrim_reg_upb)==sign(discrim_reg_lb)),
                     grainsize=grainsize,
                     prior_only=as.integer(prior_only),
@@ -1097,19 +1106,81 @@ process_init_pathfinder <- function(init, num_procs, model_variables = NULL,
 }
 
 
+#' The number of categories of each row's ordinal outcome
+#'
+#' Returns the `ordered_id` column for an ordinal model (model types 3 to 6). If
+#' the data have no `ordered_id` column and every item is ordinal, the number of
+#' categories is taken from the data: the observed values of the outcome, other
+#' than missing values. With other types of items as well, the ordinal items can
+#' have different numbers of categories, so the column is required.
+#' @noRd
+.ordinal_cats <- function(idealdata) {
+
+  score_matrix <- idealdata@score_matrix
+  ord_rows <- score_matrix$model_id %in% c(3,4,5,6)
+
+  given <- score_matrix$ordered_id
+  if(!is.null(given)) given <- suppressWarnings(as.numeric(as.character(given)))
+
+  if(!is.null(given) && !all(is.na(given[ord_rows]))) {
+    if(any(is.na(given[ord_rows]))) {
+      stop("The ordered_id column is missing or not a number for some rows with ",
+           "an ordinal outcome (model types 3 to 6).", call.=FALSE)
+    }
+    return(given)
+  }
+
+  if(length(unique(score_matrix$model_id)) > 1) {
+    stop("A model that combines ordinal items (model types 3 to 6) with other ",
+         "types of items needs the number of categories of each ordinal item: ",
+         "pass the column with them to ordered_id in id_make().", call.=FALSE)
+  }
+
+  observed <- as.character(score_matrix$outcome_disc)
+  observed <- observed[!is.na(observed) & observed != as.character(idealdata@miss_val[1])]
+  n_cats <- length(unique(observed))
+
+  if(n_cats < 3) {
+    stop("Ordinal models (model types 3 to 6) need an outcome with at least ",
+         "three categories, but the outcome has ", n_cats, ".", call.=FALSE)
+  }
+
+  rep(n_cats, nrow(score_matrix))
+
+}
+
+#' Number of categories of rating-scale items
+#'
+#' The rating-scale cutpoints are named steps_votes{N}, where N is the number of
+#' categories. With `item`, the number of categories of that item, from
+#' `ordered_id`; otherwise the numbers of categories in the model, as passed to
+#' Stan in `n_cats_rat` (1 marks a number of categories that isn't used).
+#' Counting the levels of the outcome doesn't work for inflated models, where the
+#' outcome also has a level for missing values.
+#' @noRd
+.rating_scale_cats <- function(object, item=NULL) {
+
+  in_model <- (3:10)[object@score_data@n_cats_rat > 1]
+
+  if(!is.null(item)) {
+    item_cats <- object@score_data@score_matrix$ordered_id[object@score_data@score_matrix$item_id == item]
+    item_cats <- unique(item_cats[!is.na(item_cats)])
+    if(length(item_cats) == 1 && item_cats %in% in_model) return(item_cats)
+    # the model only has one number of categories, so the item has to have it
+    if(length(in_model) == 1) return(in_model)
+    stop("Can't tell how many categories item ", item, " has.", call.=FALSE)
+  }
+
+  in_model
+
+}
+
 #' @noRd
 .extract_samples <- function(obj=NULL,extract_type=NULL,...) {
   if(!is.null(extract_type)) {
     if(extract_type == 'cutpoints') {
-      # Determine number of categories dynamically
-      if(inherits(obj@score_data@score_matrix$outcome_disc,'factor')) {
-        cut_names <- levels(obj@score_data@score_matrix$outcome_disc)
-      } else {
-        cut_names <- as.character(unique(obj@score_data@score_matrix$outcome_disc))
-      }
-      cut_names <- cut_names[!is.na(cut_names) & cut_names != "NA"]
-      n_cats <- length(cut_names)
-      param <- paste0('steps_votes', n_cats)
+      # the rating-scale cutpoints for each number of categories in the model
+      param <- paste0('steps_votes', .rating_scale_cats(obj))
     } else {
       param <- switch(extract_type,persons='L_full',
                       obs_discrim='sigma_reg_free',
@@ -1906,7 +1977,7 @@ process_init_pathfinder <- function(init, num_procs, model_variables = NULL,
                                 `Parameter`=paste0('B_int_free[',param_name,']')) %>% 
       mutate(Iteration=1:n())
     
-    abs_data_diff <- tibble(`Posterior_Sample`=as.numeric(abs_discrim),
+    abs_data_diff <- tibble(`Posterior_Sample`=as.numeric(abs_diff),
                                 `Item Name`=param_name,
                                 `Item Type`='Inflated Difficulty',
                                 `Predicted Outcome`='Missing',
@@ -1946,7 +2017,11 @@ process_init_pathfinder <- function(init, num_procs, model_variables = NULL,
   abs_diff <- as_draws_array(object@stan_samples$draws(paste0('A_int_free[',param_num,']')))[,use_chain,] %>% as_draws_matrix()
   abs_discrim <- as_draws_array(object@stan_samples$draws(paste0('sigma_abs_free[',param_num,']')))[,use_chain,] %>% as_draws_matrix()
 
-  # Determine the number of categories to use correct parameter name
+  # The number of categories of this item, from ordered_id as in
+  # .item_plot_ord_grm. Counting the levels of the outcome would also count the
+  # level for missing values that inflated models (model 4) add.
+  n_cats <- .rating_scale_cats(object, param_name)
+
   if(inherits(object@score_data@score_matrix$outcome_disc,'factor')) {
     cut_names <- levels(object@score_data@score_matrix$outcome_disc)
   } else {
@@ -1954,16 +2029,16 @@ process_init_pathfinder <- function(init, num_procs, model_variables = NULL,
   }
   # Remove NA from cut_names if present
   cut_names <- cut_names[!is.na(cut_names) & cut_names != "NA"]
-  n_cats <- length(cut_names)
+  cut_names <- cut_names[1:min(n_cats, length(cut_names))]
 
   # Parameter name is steps_votes{N} where N is number of categories
   steps_param <- paste0('steps_votes', n_cats)
-  cuts <- as_draws_array(object@stan_samples$draws(steps_param))[,use_chain,] %>% as_draws_df
+  cuts <- as_draws_array(object@stan_samples$draws(steps_param))[,use_chain,] %>% as_draws_matrix %>% unclass
   abs_mid <- abs_diff/abs_discrim
   # need to loop over cuts
   
   reg_data <- lapply(1:ncol(cuts), function(c) {
-    reg_mid <- (reg_diff+cuts[[c]])/reg_discrim
+    reg_mid <- (reg_diff+cuts[, c])/reg_discrim
     
     
     reg_data <- tibble(item_median=quantile(reg_mid,0.5),
@@ -1994,7 +2069,7 @@ process_init_pathfinder <- function(init, num_procs, model_variables = NULL,
   # need to loop over cuts
   
   reg_data <- lapply(1:ncol(cuts), function(c) {
-    reg_mid <- (reg_diff+cuts[[c]])/reg_discrim
+    reg_mid <- (reg_diff+cuts[, c])/reg_discrim
     
     reg_data <- tibble(`Posterior Median`=quantile(reg_mid,0.5),
                            `High Posterior Interval`=quantile(reg_mid,high_limit),
@@ -2036,9 +2111,9 @@ process_init_pathfinder <- function(init, num_procs, model_variables = NULL,
                               `Predicted Outcome`=cut_names[2],
                               `Parameter`=param_name)
   
-  abs_data_diff <- tibble(`Posterior Median`=quantile(abs_discrim,0.5),
-                              `High Posterior Interval`=quantile(abs_discrim,high_limit),
-                              `Low Posterior Interval`=quantile(abs_discrim,low_limit),
+  abs_data_diff <- tibble(`Posterior Median`=quantile(abs_diff,0.5),
+                              `High Posterior Interval`=quantile(abs_diff,high_limit),
+                              `Low Posterior Interval`=quantile(abs_diff,low_limit),
                               `Item Type`='Inflated Difficulty',
                               `Predicted Outcome`='Missing',
                               `Parameter`=param_name)
@@ -2052,11 +2127,11 @@ process_init_pathfinder <- function(init, num_procs, model_variables = NULL,
 } else if(all && !aggregated) {
   
   reg_data_mid <- lapply(1:ncol(cuts), function(c) {
-    reg_mid <- (reg_diff+cuts[[c]])/reg_discrim
+    reg_mid <- (reg_diff+cuts[, c])/reg_discrim
     
-    reg_data_mid <- tibble(Posterior_Sample=reg_mid,
+    reg_data_mid <- tibble(Posterior_Sample=as.numeric(reg_mid),
                                `Item Type`='Non-Inflated Item Midpoint',
-                               `Predicted Outcome`=cut_names[2],
+                               `Predicted Outcome`=cut_names[c],
                                `Parameter`=param_name) %>% 
       mutate(Iteration=1:n())
     
@@ -2066,31 +2141,31 @@ process_init_pathfinder <- function(init, num_procs, model_variables = NULL,
   }) %>% bind_rows
 
   
-  abs_data_mid <- tibble(`Posterior_Sample`=abs_mid,
+  abs_data_mid <- tibble(`Posterior_Sample`=as.numeric(abs_mid),
                              `Item Type`='Inflated Item Midpoint',
                              `Predicted Outcome`='Missing',
                              `Parameter`=param_name) %>% 
     mutate(Iteration=1:n())
   
-  reg_data_discrim <- tibble(`Posterior_Sample`=reg_discrim,
+  reg_data_discrim <- tibble(`Posterior_Sample`=as.numeric(reg_discrim),
                                  `Item Type`='Non-Inflated Discrimination',
                                  `Predicted Outcome`=cut_names[2],
                                  `Parameter`=param_name) %>% 
     mutate(Iteration=1:n())
   
-  abs_data_discrim <- tibble(`Posterior_Sample`=abs_discrim,
+  abs_data_discrim <- tibble(`Posterior_Sample`=as.numeric(abs_discrim),
                                  `Item Type`='Inflated Discrimination',
                                  `Predicted Outcome`='Missing',
                                  `Parameter`=param_name) %>% 
     mutate(Iteration=1:n())
   
-  reg_data_diff <- tibble(`Posterior_Sample`=reg_diff,
+  reg_data_diff <- tibble(`Posterior_Sample`=as.numeric(reg_diff),
                               `Item Type`='Non-Inflated Difficulty',
                               `Predicted Outcome`=cut_names[2],
                               `Parameter`=param_name) %>% 
     mutate(Iteration=1:n())
   
-  abs_data_diff <- tibble(`Posterior_Sample`=abs_discrim,
+  abs_data_diff <- tibble(`Posterior_Sample`=as.numeric(abs_diff),
                               `Item Type`='Inflated Difficulty',
                               `Predicted Outcome`='Missing',
                               `Parameter`=param_name) %>% 
@@ -2156,14 +2231,16 @@ process_init_pathfinder <- function(init, num_procs, model_variables = NULL,
 
   total_cat <- n_cats - 1  # number of cutpoints for GRM
 
-  # Parameter name is steps_votes_grm{N} where N is number of categories
-  steps_param <- paste0('steps_votes_grm', n_cats, '[', param_num, ',', total_cat, ']')
-  cuts <- as_draws_array(object@stan_samples$draws(steps_param))[,use_chain,] %>% as_draws_df
+  # Parameter name is steps_votes_grm{N} where N is number of categories; take
+  # all of this item's cutpoints, so there is one midpoint per cutpoint as in
+  # the rating-scale model
+  steps_param <- paste0('steps_votes_grm', n_cats, '[', param_num, ',', 1:total_cat, ']')
+  cuts <- as_draws_array(object@stan_samples$draws(steps_param))[,use_chain,] %>% as_draws_matrix %>% unclass
   abs_mid <- abs_diff/abs_discrim
   # need to loop over cuts
   
   reg_data <- lapply(1:ncol(cuts), function(c) {
-    reg_mid <- (reg_diff+cuts[[c]])/reg_discrim
+    reg_mid <- (reg_diff+cuts[, c])/reg_discrim
     
     
     reg_data <- tibble(item_median=quantile(reg_mid,0.5),
@@ -2194,7 +2271,7 @@ process_init_pathfinder <- function(init, num_procs, model_variables = NULL,
     # need to loop over cuts
     
     reg_data <- lapply(1:ncol(cuts), function(c) {
-      reg_mid <- (reg_diff+cuts[[c]])/reg_discrim
+      reg_mid <- (reg_diff+cuts[, c])/reg_discrim
       
       reg_data <- tibble(`Posterior Median`=quantile(reg_mid,0.5),
                              `High Posterior Interval`=quantile(reg_mid,high_limit),
@@ -2236,9 +2313,9 @@ process_init_pathfinder <- function(init, num_procs, model_variables = NULL,
                                 `Predicted Outcome`=cut_names[2],
                                 `Parameter`=param_name)
     
-    abs_data_diff <- tibble(`Posterior Median`=quantile(abs_discrim,0.5),
-                                `High Posterior Interval`=quantile(abs_discrim,high_limit),
-                                `Low Posterior Interval`=quantile(abs_discrim,low_limit),
+    abs_data_diff <- tibble(`Posterior Median`=quantile(abs_diff,0.5),
+                                `High Posterior Interval`=quantile(abs_diff,high_limit),
+                                `Low Posterior Interval`=quantile(abs_diff,low_limit),
                                 `Item Type`='Inflated Difficulty',
                                 `Predicted Outcome`='Missing',
                                 `Parameter`=param_name)
@@ -2252,11 +2329,11 @@ process_init_pathfinder <- function(init, num_procs, model_variables = NULL,
   } else if(all && !aggregated) {
     
     reg_data_mid <- lapply(1:ncol(cuts), function(c) {
-      reg_mid <- (reg_diff+cuts[[c]])/reg_discrim
+      reg_mid <- (reg_diff+cuts[, c])/reg_discrim
       
-      reg_data_mid <- tibble(Posterior_Sample=reg_mid,
+      reg_data_mid <- tibble(Posterior_Sample=as.numeric(reg_mid),
                                  `Item Type`='Non-Inflated Item Midpoint',
-                                 `Predicted Outcome`=cut_names[2],
+                                 `Predicted Outcome`=cut_names[c],
                                  `Parameter`=param_name) %>% 
         mutate(Iteration=1:n())
       
@@ -2266,31 +2343,31 @@ process_init_pathfinder <- function(init, num_procs, model_variables = NULL,
     }) %>% bind_rows
     
     
-    abs_data_mid <- tibble(`Posterior_Sample`=abs_mid,
+    abs_data_mid <- tibble(`Posterior_Sample`=as.numeric(abs_mid),
                                `Item Type`='Inflated Item Midpoint',
                                `Predicted Outcome`='Missing',
                                `Parameter`=param_name) %>% 
       mutate(Iteration=1:n())
     
-    reg_data_discrim <- tibble(`Posterior_Sample`=reg_discrim,
+    reg_data_discrim <- tibble(`Posterior_Sample`=as.numeric(reg_discrim),
                                    `Item Type`='Non-Inflated Discrimination',
                                    `Predicted Outcome`=cut_names[2],
                                    `Parameter`=param_name) %>% 
       mutate(Iteration=1:n())
     
-    abs_data_discrim <- tibble(`Posterior_Sample`=abs_discrim,
+    abs_data_discrim <- tibble(`Posterior_Sample`=as.numeric(abs_discrim),
                                    `Item Type`='Inflated Discrimination',
                                    `Predicted Outcome`='Missing',
                                    `Parameter`=param_name) %>% 
       mutate(Iteration=1:n())
     
-    reg_data_diff <- tibble(`Posterior_Sample`=reg_diff,
+    reg_data_diff <- tibble(`Posterior_Sample`=as.numeric(reg_diff),
                                 `Item Type`='Non-Inflated Difficulty',
                                 `Predicted Outcome`=cut_names[2],
                                 `Parameter`=param_name) %>% 
       mutate(Iteration=1:n())
     
-    abs_data_diff <- tibble(`Posterior_Sample`=abs_discrim,
+    abs_data_diff <- tibble(`Posterior_Sample`=as.numeric(abs_diff),
                                 `Item Type`='Inflated Difficulty',
                                 `Predicted Outcome`='Missing',
                                 `Parameter`=param_name) %>% 

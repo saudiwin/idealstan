@@ -627,9 +627,19 @@ setMethod('id_model',signature(object='idealdata'),
                   }
                   
                 }
-                
+
               }
-              
+
+              # a person or item can't be pinned both high and low (compared as the
+              # indices that go to Stan)
+              both <- as.integer(restrict_ind_high) %in% as.integer(restrict_ind_low)
+              if(any(both)) {
+                stop("The same ",
+                     if(const_type=="items") "item" else if(use_groups) "group" else "person",
+                     " can't be in both restrict_ind_high and restrict_ind_low: ",
+                     paste(as.character(restrict_ind_high[both]), collapse=", "), ".", call.=FALSE)
+              }
+
               object@restrict_num_high <- fix_high
               object@restrict_num_low <- fix_low
               object@restrict_ind_high <- restrict_ind_high

@@ -293,6 +293,8 @@ id_plot_persons <- function(object,return_data=FALSE,
       item_points <- mutate(item_points, group_id = as.character(group_id))
     }
     
+    item_points <- .match_group_id(item_points, person_params)
+
     person_params <- left_join(person_params,item_points,by=c('person_id'='person_id',
                                                               'group_id'='group_id'))
     # Choose a plot based on the user's options
@@ -822,6 +824,8 @@ id_plot_persons_dyn <- function(object,return_data=FALSE,
     } else {
       item_points <- mutate(item_points, group_id = as.character(group_id))
     }
+
+    item_points <- .match_group_id(item_points, person_params)
 
     person_params <- left_join(person_params,item_points,by=c('person_id'='person_id',
                                                               'group_id'='group_id'))
@@ -2218,3 +2222,18 @@ id_plot_legis_dyn <- function(object, return_data = FALSE,
                       add_cov = add_cov, ...)
 }
 
+
+#' Give the items' group IDs the type of the persons' group IDs
+#'
+#' The plots join the item midpoints to the persons by group. Without groups the
+#' persons' group IDs are integers, and with groups they are the group labels, so
+#' convert the items' group IDs to match before the join.
+#' @noRd
+.match_group_id <- function(item_points, person_params) {
+  if(is.numeric(person_params$group_id)) {
+    item_points$group_id <- as.numeric(as.character(item_points$group_id))
+  } else {
+    item_points$group_id <- as.character(item_points$group_id)
+  }
+  item_points
+}
