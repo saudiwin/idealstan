@@ -22,7 +22,7 @@ package_test.nb.html
 package_test_files
 render_vignettes.R
 cran-comments.md
-test_*
+^test_
 .gitattributes
 delaware.png
 delaware_var.png
@@ -69,4 +69,8 @@ spline_sim.rds
 ^CRAN-SUBMISSION$
 ^inst/stan_files/irt_standard_map$
 ^inst/stan_files/sim_gp$
+^inst/stan_files/\..*\.(so|dll)$
 ^latent_space_diagnostics$
+^\.quarto$
+^package_test_v2\.rmarkdown$
+^testing_covariates\.R$

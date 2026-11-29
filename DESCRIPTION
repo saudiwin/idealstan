@@ -1,8 +1,8 @@
 Package: idealstan
 Type: Package
 Title: Robust Measurement with 'Stan'
-Version: 1.0
-Date: 2026-04-21
+Version: 1.1
+Date: 2026-11-28
 Authors@R: c(person("Robert","Kubinec", role = c("aut","cre"),
                      email = "bobkubinec@gmail.com"))
 BugReports: https://github.com/saudiwin/idealstan/issues
@@ -34,14 +34,16 @@ Imports:
     tibble
 Suggests:
     cmdstanr,
+    stanr,
     quarto,
     knitr,
     rmarkdown,
     loo,
+    jsonlite,
     parallelly,
     lubridate,
     rstan,
-    shinystan,
+    shinystan (>= 2.6.0),
     pscl,
     tinytable,
     testthat (>= 3.0.0)
@@ -50,7 +52,7 @@ Encoding: UTF-8
 LazyData: true
 NeedsCompilation: no
 SystemRequirements: GNU make
-Additional_repositories: https://stan-dev.r-universe.dev
+Additional_repositories: https://stan-dev.r-universe.dev, https://andrjohns.r-universe.dev
 VignetteBuilder: quarto
 RoxygenNote: 7.3.2
 Roxygen: list(markdown = TRUE)

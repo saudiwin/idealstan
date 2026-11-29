@@ -289,10 +289,12 @@ id_make <- function(score_data=NULL,
   test_out_trials <- try(pull(score_data,!!outcome_trials),silent=TRUE)
   test_ordered <- try(pull(score_data,!!ordered_id),silent=TRUE)
   
+  # group IDs are kept as a factor so the labels can be used to pin groups and
+  # label the results (integer codes alone lose them)
   if(any('try-error' %in% class(test_group))) {
-    score_rename$group_id <- 1L
+    score_rename$group_id <- factor(1L)
   } else {
-    score_rename$group_id <- as.integer(test_group)
+    score_rename$group_id <- test_group
   }
   if(any('try-error' %in% class(test_time))) {
     score_rename$time_id <- 1L
@@ -957,12 +959,20 @@ id_make <- function(score_data=NULL,
 #' GP squared-exponential kernel
 #' @param gp_rho The mean of the exponential prior of the rho parameters of the GP
 #' squared-exponential kernel
+#' @param backend The R package used to run Stan: `"cmdstanr"`, which runs a
+#' CmdStan installation, or `"stanr"`, which runs Stan inside R and doesn't need
+#' CmdStan. The default (`NULL`) uses the option `idealstan.backend` if it is set
+#' (for example with `options(idealstan.backend = "stanr")`), and otherwise
+#' cmdstanr if it and CmdStan are installed and stanr if not. With stanr, all MCMC
+#' chains start from the same initial values, and `save_files`, `compile_optim`
+#' and `cmdstan_path_user` don't apply.
 #' @param cmdstan_path_user Default is NULL, and so will default to whatever is set in
 #' `cmdstanr` package. Specify a file path  here to use a different `cmdtstan`
 #' installation.
 #' @param save_files The location to save CSV files with MCMC draws from `cmdstanr`. 
 #' The default is `NULL`, which will use a folder in the package directory.
-#' @param compile_optim Whether to use Stan compile optimization flags (off by default)
+#' @param compile_optim Whether to use Stan compile optimization flags (off by default).
+#' Only applies to `backend = "cmdstanr"`.
 #' @param debug For debugging purposes, turns off threading to enable more informative
 #'   error messages from Stan. Also recompiles model objects.
 #' @param init_pathfinder Whether to generate initial values from the Pathfinder 
@@ -971,7 +981,9 @@ id_make <- function(score_data=NULL,
 #' statements to the console. A level of 1 will print log-probability before
 #' and after likelihood functions are calculated. A level of 2 will also 
 #' print out the log probability contributions of priors. Default is 0.
-#' @param ... Additional parameters passed on to Stan's sampling engine. See [cmdstanr::sample] for more information.
+#' @param ... Additional parameters passed on to Stan's sampling engine. See [cmdstanr::sample] for more information
+#' (stanr's `$sample()`, `$pathfinder()` and `$laplace()` methods take the same arguments,
+#' other than those for CmdStan's output files).
 #' @return A fitted [idealstan()] object that contains posterior samples of all parameters either via full Bayesian inference
 #' or a variational approximation if `use_method` is set to `"pathfinder"` or `"laplace"`. This object can then be passed to the plotting functions for further analysis.
 #' @seealso [id_make()] for pre-processing data,
@@ -1126,6 +1138,7 @@ id_estimate <- function(idealdata=NULL,model_type=2,
                         gp_nugget=.1,
                         gp_rho=.5,
                         gp_alpha=.5,
+                        backend=NULL,
                         cmdstan_path_user=NULL,
                         map_over_id="persons",
                         save_files=NULL,
@@ -1152,63 +1165,24 @@ id_estimate <- function(idealdata=NULL,model_type=2,
 
   if(!(use_method) %in% c("mcmc","pathfinder","laplace")) stop("You have entered a value for use_method that is not supported. At present the estimation routines are 'mcmc', 'pathfinder', or 'laplace'. Please see the associated working paper for more details at https://osf.io/preprints/osf/8j2bt_v3")
 
-  # Check if cmdstanr is installed first (before attempting check_installed)
-  # This prevents errors in non-interactive sessions
+  # check that the backend (cmdstanr or stanr) can run models
 
-  if(!is_installed("cmdstanr")) {
+  backend <- .pick_backend(backend)
 
-    # In interactive sessions, offer to install
-    if(interactive()) {
-
-      install_cmdstanr <- function(pkg, ...) {
-        install.packages(pkg, repos = c('https://stan-dev.r-universe.dev'))
-      }
-
-      check_installed("cmdstanr",
-                      version="0.8.1",
-                      reason="idealstan requires the package cmdstanr to run. This package is available from an external repository, https://stan-dev.r-universe.dev.",
-                      action=install_cmdstanr)
-
-      # Check again after potential installation
-      if(!is_installed("cmdstanr")) {
-        message("The R package cmdstanr is not installed so idealstan cannot estimate models. Please go to https://mc-stan.org/cmdstanr/ for installation instructions for the package cmdstanr.")
-        return(NULL)
-      }
-
-    } else {
-      # Non-interactive: just return NULL with message
-      message("The R package cmdstanr is not installed so idealstan cannot estimate models. Please go to https://mc-stan.org/cmdstanr/ for installation instructions for the package cmdstanr.")
-      return(NULL)
-    }
-  }
-  
-  # only allow estimation to proceed if cmdstan is also installed
-  
-  if(is.null(
-    cmdstanr::cmdstan_version(error_on_NA = FALSE))) {
-    
-    message("R package cmdstanr is installed but cmdstan is not yet installed & set up. Please load the R package cmdstanr and use function install_cmdstan() to install cmdstan on your local machine. For more information, see https://mc-stan.org/cmdstanr/.")
-    
-    return(NULL)
-    
-  }
-  
-  # don't allow user to change this
-  
-  het_var <- TRUE
-  
-  
-  # check to make sure cmdstanr is working
-  
-  if(is.null(cmdstanr::cmdstan_version())) {
-    message("You need to install cmdstan with cmdstanr to compile models. Use the function install_cmdstan() in the cmdstanr package.")
-  }
-  
   # set path if user specifies
-  if(!is.null(cmdstan_path_user))
+  if(!is.null(cmdstan_path_user) && backend == "cmdstanr" && is_installed("cmdstanr"))
     cmdstanr::set_cmdstan_path(cmdstan_path_user)
-  
-  if(!file.exists(system.file("stan_files","irt_standard_map",
+
+  if(!.check_backend(backend)) return(NULL)
+
+  # don't allow user to change this
+
+  het_var <- TRUE
+
+  # the compiled model: an executable for cmdstanr, a shared library for stanr
+  compiled_model <- if(backend == "stanr") ".irt_standard_map.so" else "irt_standard_map"
+
+  if(!file.exists(system.file("stan_files",compiled_model,
                               package="idealstan"))) {
     message("Compiling model. Will take some time as this is the first time the package has been used.")
     message("Have you thought about donating to relief for victims of Yemen's famine?")
@@ -1221,43 +1195,10 @@ id_estimate <- function(idealdata=NULL,model_type=2,
   # stan_code_gpu <- system.file("stan_files","irt_standard_gpu.stan",
   #                              package="idealstan")
   # 
-  if(compile_optim) {
+  idealdata@stanmodel_map <- .compile_stan(stan_code_map, backend=backend,
+                                           threads=!debug, optim=compile_optim,
+                                           force=debug)
 
-    idealdata@stanmodel_map <- stan_code_map %>%
-      cmdstanr::cmdstan_model(include_paths=dirname(stan_code_map),
-                    cpp_options = list(stan_threads = !debug,
-                                       STAN_CPP_OPTIMS=TRUE),
-                    force_recompile=debug)
-    
-    # idealdata@stanmodel_gpu <- stan_code_gpu %>%
-    #   cmdstan_model(include_paths=dirname(stan_code_map),
-    #                 cpp_options = list(stan_threads = !debug,
-    #                                    STAN_CPP_OPTIMS=TRUE,
-    #                                    STAN_OPENCL=TRUE,
-    #                                    opencl_platform_id = 0,
-    #                                    opencl_device_id = 0),
-    #                 force_recompile=debug)
-    
-  } else {
-
-    idealdata@stanmodel_map <- stan_code_map %>%
-      cmdstanr::cmdstan_model(include_paths=dirname(stan_code_map),
-                    cpp_options = list(stan_threads = !debug),
-                    force_recompile=debug)
-    
-    # for pathfinder
-    
-    # idealdata@stanmodel_gpu <- stan_code_gpu %>%
-    #   cmdstan_model(include_paths=dirname(stan_code_map),
-    #                 cpp_options = list(stan_threads = !debug,
-    #                                    STAN_OPENCL=TRUE,
-    #                                    opencl_platform_id = 0,
-    #                                    opencl_device_id = 0),
-    #                 force_recompile=debug)
-    
-    
-  }
-  
   # add in default arguments if missing
   
   if(is.null(restrict_sd_high)) {

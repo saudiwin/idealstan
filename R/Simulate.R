@@ -33,7 +33,7 @@
 #' @param item_miss_discrim_cov_effect A numeric vector of regression coefficients for
 #' the effect of item missing covariates on absence discrimination parameters (nu).
 #' Length must match the number of columns in `item_miss_cov` matrix.
-#' @param model_type One of `'binary'`, `'ordinal_rating'`, `'ordinal_grm'`, `'poisson'`
+#' @param model_type One of `'binary'`, `'ordinal_ratingscale'`, `'ordinal_grm'`, `'poisson'`
 #' `'normal'`, `'lognormal'`, `'ordbeta'` or `'binomial'`
 #' @param latent_space Whether to use the latent space formulation of the ideal point model 
 #' `FALSE` by default. NOTE: currently, the package only has estimation for a 
@@ -394,11 +394,13 @@ id_sim_gen <- function(num_person=20,num_items=50,
         stan_code <- system.file("stan_files","sim_gp.stan",
                               package="idealstan")
       
-        simu_mod <- stan_code %>%
-          cmdstanr::cmdstan_model(include_paths=dirname(stan_code))
-      
-        simu_fit <- simu_mod$sample(data=simu_data, iter_sampling=1,
-                                    chains=1, fixed_param=TRUE)
+        backend <- .pick_backend()
+        if(!.check_backend(backend)) stop("Simulating Gaussian process ideal points needs cmdstanr or stanr to run Stan.")
+
+        simu_mod <- .compile_stan(stan_code, backend=backend)
+
+        simu_fit <- .stan_sample(simu_mod, data=simu_data, chains=1, iter_sampling=1,
+                                 fixed_param=TRUE)
       
         ideal_pts <- simu_fit$draws("Y") %>% as_draws_df %>% 
           as.data.frame %>%

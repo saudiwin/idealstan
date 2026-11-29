@@ -65,9 +65,13 @@ setGeneric('id_post_pred',signature='object',
 #' number of successes or value for the other models. For models with missing-data 
 #' inflation it is multiplied by the probability that the outcome is observed, and the 
 #' log-likelihood includes the probability of the outcome being observed or missing.
-#' @param output If the model has an unbounded outcome (Poisson, continuous, etc.), then
-#' specify whether to show the `'observed'` data (the default) or the binary 
-#' output `'missing'` showing whether an observation was predicted as missing or not
+#' @param output Which outcomes to predict: `'observed'` (the outcome, predicted for
+#' every observation as if it were observed), `'missing'` (1 if an observation is
+#' predicted to be missing and 0 if not, for models with missing-data inflation) or
+#' `'all'` (the outcome, with the predicted missing values of models with missing-data
+#' inflation coded as in the data, as an extra category; discrete outcomes only).
+#' The default (`NULL`) is `'all'` for binary and ordinal outcomes and `'observed'`
+#' for the other outcomes.
 #' @param covar What kind of covariates to include as part of the prediction -- either
 #' "person" (the default) or "items" if you included predictors for item discriminations.
 #' @param use_cores Number of cores to use for computing the predictions of the
@@ -99,7 +103,7 @@ setGeneric('id_post_pred',signature='object',
 setMethod('id_post_pred',signature(object='idealstan'),function(object,
                                                                 newdata=NULL,
                                                                 draws=100,
-                                                                output='observed',
+                                                                output=NULL,
                                                                 type='predict',
                                                                 covar="person",
                                                                 sample_scores=NULL,
@@ -142,7 +146,15 @@ setMethod('id_post_pred',signature(object='idealstan'),function(object,
   
 
   n_votes <- new_stan_data$stan_data$N
-  
+
+  if(!is.null(output)) {
+    if(length(output)!=1 || !(output %in% c('observed','missing','all')))
+      stop("output must be one of 'observed', 'missing' or 'all'.")
+    if(output=='all' && type=='predict' &&
+       any(new_stan_data$stan_data$mm %in% c(9,10,11,12,15,16)))
+      stop("output='all' is only available for discrete outcomes. Use 'observed' or 'missing' for continuous outcomes.")
+  }
+
   if(object@use_method %in% c("laplace", "pathfinder")) use_chain <- 1
 
   if(is.null(use_chain)) {
@@ -188,7 +200,7 @@ setMethod('id_post_pred',signature(object='idealstan'),function(object,
       
       # need to get item parameters
       
-      item_subset <- which(levels(new_stan_data$idealdata@score_data@score_matrix$item_id) %in% item_subset)
+      item_subset <- which(levels(new_stan_data$idealdata@score_matrix$item_id) %in% item_subset)
       
     }
   
@@ -296,6 +308,11 @@ setMethod('id_post_pred',signature(object='idealstan'),function(object,
 
     score_ordered_id <- object@score_data@score_matrix$ordered_id
 
+    # IDs of the persons (or groups) and items, to label the predictions
+    new_scores <- new_stan_data$idealdata@score_matrix
+    person_labels <- .id_labels(if(object@use_groups) new_scores$group_id else new_scores$person_id)
+    item_labels <- .id_labels(new_scores$item_id)
+
     item_inputs <- lapply(out_prs, function(m) {
 
       lapply(m, function(item) {
@@ -304,9 +321,15 @@ setMethod('id_post_pred',signature(object='idealstan'),function(object,
         mid <- item$model_id
 
         item$discrete <- mid %in% c(1,2,3,4,5,6,7,8,13,14,17,18)
+        # by default, binary and ordinal predictions include the missing
+        # category of inflated models, and the other models predict the
+        # observed outcome
+        item$output <- if(!is.null(output)) output else if(mid %in% c(1:6,13,14)) 'all' else 'observed'
         item$outcome <- if(item$discrete) Y_int[this_obs] else Y_cont[this_obs]
         item$miss_val <- if(item$discrete) new_stan_data$stan_data$y_int_miss else new_stan_data$stan_data$y_cont_miss
         item$ordinal_outcomes <- 1:unique(score_ordered_id[this_obs])
+        item$person_labels <- person_labels[person_points[this_obs]]
+        item$item_label <- item_labels[item$item_point]
         item$person_points <- person_points[this_obs]
         item$time_points <- time_points[this_obs]
         item$bill_points <- bill_points[this_obs]
@@ -394,10 +417,8 @@ setMethod('id_post_pred',signature(object='idealstan'),function(object,
 #' [bayesplot::ppc_violin_grouped()] that plots the posterior predictive distribution
 #' derived from [id_post_pred()] against the original data. You can also subset the 
 #' posterior predictions over
-#' legislators/persons or
-#' bills/item sby specifying the ID of each in the original data as a character vector. 
-#' Only persons or items can be specified,
-#' not both.
+#' legislators/persons and
+#' bills/items by specifying the ID of each in the original data as a character vector. 
 #' 
 #' If you specify a value for `group` that is either a person ID or a group ID 
 #' (depending on whether a person or group-level model was fit), then you can see the 
@@ -438,10 +459,8 @@ setGeneric('id_plot_ppc',signature='object',
 #' distributions between items, such as continuous and dichotomous values. 
 #' You can also subset the 
 #' posterior predictions over
-#' legislators/persons or
-#' bills/item sby specifying the ID of each in the original data as a character vector. 
-#' Only persons or items can be specified,
-#' not both.
+#' legislators/persons and
+#' bills/items by specifying the ID of each in the original data as a character vector. 
 #' 
 #' If you specify a value for `group` that is either a person ID or a group ID 
 #' (depending on whether a person or group-level model was fit), then you can see the 
@@ -453,7 +472,8 @@ setGeneric('id_plot_ppc',signature='object',
 #' @param ppc_pred The output of the [id_post_pred()] function on a fitted idealstan object
 #' @param combine_item Whether to combine all items together (TRUE) or create one plot for each item (FALSE)
 #' @param group A character vector of the person or group IDs 
-#' over which to subset the predictive distribution
+#' over which to subset the predictive distribution. Each person or group gets
+#' its own panel.
 #' @param type Whether to plot "continuous" or "discrete" responses 
 #' @param prompt_plot Whether to expect a user prompt for each plot if multiple plots 
 #' are produced (defaults to TRUE)
@@ -466,9 +486,12 @@ setGeneric('id_plot_ppc',signature='object',
 #' you have different item distributions,
 #' then you need to specify the item type number to plot (see function documentation in
 #' [id_estimate()]).
-#' @param observed_only If the outcome is discrete and has missing data inflation, 
-#' set to TRUE to only see the observed responses in the plot or FALSE to see all of the
-#' responses (missing data category will be the largest).
+#' @param observed_only If the outcome is discrete and has missing data inflation,
+#' the default predictions of [id_post_pred()] (`output='all'`) show the missing
+#' values as their own category (often the largest). To see only the observed
+#' responses, make the predictions with `id_post_pred(..., output='observed')`:
+#' `observed_only=TRUE` then makes sure that they are, and gives an error for
+#' predictions that include the missing category.
 #' @param ... Other arguments passed on to [bayesplot::ppc_bars()]
 #' @examples
 #' \donttest{
@@ -481,7 +504,8 @@ setGeneric('id_plot_ppc',signature='object',
 #' id_plot_ppc(est, ppc_pred=ppc, combine_item=FALSE, prompt_plot=FALSE)
 #' }
 #' @return A \code{ggplot2} object (from the \code{bayesplot} package) comparing observed and
-#'   posterior-predicted outcome distributions.
+#'   posterior-predicted outcome distributions. If \code{combine_item=FALSE}, the plots
+#'   are printed one at a time and a list of them, one per item, is returned invisibly.
 #' @export
 setMethod('id_plot_ppc',signature(object='idealstan'),function(object,
                                                                   ppc_pred=NULL,
@@ -493,321 +517,198 @@ setMethod('id_plot_ppc',signature(object='idealstan'),function(object,
                                                                prompt_plot=TRUE,
                                                                observed_only=FALSE,
                                                                ...) {
-  
+
   if(is.null(ppc_pred)) {
     stop("Please first use the function id_post_pred and pass the result to the ppc_pred argument to use this function.")
   }
-  
-  # subset by item
-  
-  if(!is.null(item)) {
-    
-    all_items <- levels(object@score_data@score_matrix$item_id)
-    
-    item <- which(all_items %in% as.character(item))
-    if(length(item)==0) stop("You specified an item for subsetting that is not in the data used to fit the model.")
-    ppc_pred <- ppc_pred[item]
-    
-  }
-  
-  if(combine_item) {
-    
-    # combine into one plot
-    
-        models <- sapply(ppc_pred, function(x) attr(x, "model"))
-        output_types <- sapply(ppc_pred, function(x) attr(x, "output_type"))
-        
-        if(length(unique(output_types))>1 && is.null(type)) stop("Please specify type if there are both discrete and continuous items.")
-        if(length(unique(models))>1 && is.null(which_mod)) stop("Please specify item model type if there is more than one type of item distribution.")
-        
-        if(!is.null(which_mod) && (length(which_mod)>1 || !(which_mod %in% models))) {
-          
-          stop("Please specify only one model ID for the which_mod parameter that is in the models/item types in the idealstan object.")
-        } else {
-          
-          if(length(unique(models))>1)
-              stop("Please specify a model type to use (item type) as there are multiple models/outcomes in the idealstan object.")
-          
-          which_mod <- unique(models)
-          
-        }
-        
-        print(paste0("Predicting outcomes for model ID ",which_mod,"."))
-        
-        ppc_pred <- ppc_pred[[which(models==as.numeric(which_mod))]]
-        
-        if(!is.null(type)) {
-          
-          ppc_pred <- ppc_pred[which(output_types==as.character(type))]
-          
-          if(length(ppc_pred)==0) stop('Please specify a type of output that is either "continuous" or "discrete".')
-          
-        } else {
-          
-          type <- unique(output_types)
-          
-        }
-        
-        # only one type of output is possible
-        outputs <- unique(sapply(ppc_pred, function(x) attr(x, "output")))
-        
-        samples <- lapply(ppc_pred, function(x) attr(x, "this_sample"))
-        datas <- lapply(ppc_pred, function(x) attr(x, "data"))
-        
-        # combine datas/samples
-        
-        this_sample <- unlist(samples)
-        all_data <- bind_rows(datas)
-        
-        # reshape if necessary
-        
-        # if(dim(ppc_pred[[1]])[2]==length(unique(all_data$person_id))) {
-        #   
-          this_plot <- do.call(cbind, ppc_pred)
-          
-        # } else {
-        #   
-        #   this_plot <- t(do.call(rbind, ppc_pred))
-        #   
-        # }
 
-        mod <- which_mod
-        group_id <- all_data$group_id
-        person_points <- all_data$person_id
-        bill_points <- all_data$item_id
-        time_points <- all_data$time_id
-        
-        # get missing values 
-        
-        miss_val <- unique(all_data$miss_val)
-        
-        y <- all_data$outcome
-        
-        # create grouping variable
-        if(!is.null(group)) {
-          if(object@use_groups) {
-            group_var <- group_id
-          } else {
-            group_var <- person_points
-          }
-          grouped <- TRUE
-        } else {
-          grouped <- FALSE
-        }
-        
-        if(outputs=='all' && !observed_only) {
-          y <- as.numeric(y)
-          if(grouped) {
-            
-            out_plot <- bayesplot::ppc_bars_grouped(y=y,yrep=this_plot,
-                                                    group=group_var,...)
-            
-          } else {
-            out_plot <- bayesplot::ppc_bars(y=y,yrep=this_plot,...)
-            
-            
-          }
-          
-        } else if(observed_only || outputs=='observed') {
-          
-          # only show observed data for yrep
-          
-          if(!is.null(miss_val)) {
-            
-            to_remove <- y!=miss_val
-            
-            y <- y[to_remove]
-            
-            if(!is.null(group)) {
-              group_var <- group_var[to_remove]
-            }
-            
-            this_plot <- this_plot[,to_remove]
-            
-          }
-          
-          
-          
-          if(type=='continuous') {
-            
-            #unbounded observed outcomes (i.e., continuous)
-            if(grouped) {
-              out_plot <- bayesplot::ppc_violin_grouped(y=y,yrep=this_plot,
-                                                        group=group_var,
-                                                        ...)
-            } else {
-              out_plot <- bayesplot::ppc_dens_overlay(y=y,yrep=this_plot,...)
-            }
-            
-          } else if(type=='discrete') {
-            
-            if(grouped) {
-              
-              out_plot <- bayesplot::ppc_bars_grouped(y=y,yrep=this_plot,
-                                                      group=group_var,...)
-              
-            } else {
-              out_plot <- bayesplot::ppc_bars(y=y,yrep=this_plot,...)
-            }
-          }
-          
-          
-        } else if(outputs=='missing') {
-          
-          
-            y <- as.numeric(y==miss_val)
-            
-            # subtract away the minimum as the prediction is always at 0
-            
-            y <- y - min(y, na.rm=TRUE)
-          
-          if(grouped) {
-            
-            out_plot <- bayesplot::ppc_bars_grouped(y=y,yrep=this_plot,
-                                                    group=group_var,...)
-            
-          } else {
-            
-            out_plot <- bayesplot::ppc_bars(y=y,yrep=this_plot,...)
-            
-          }
-        }
-        
-        # start over with new posterior prediction object
-        
-        return(out_plot)
-        
-        # END COMBINED ITEM
-        
-      } else {
-        
-        # BEGIN DISAGGREGATED ITEM PLOT
-        
-        # likely ordered models that have multiple components
-        
-        lapply(ppc_pred, function(p) {
-          
-          # loop over items
-          
-          lapply(p, function(psub) {
-            
-            all_data <- attr(psub,"data")
-            mod <- attr(psub,"model")
-            group_id <- all_data$group_id
-            person_points <- all_data$person_id
-            bill_points <- all_data$item_id
-            time_points <- all_data$time_id
-            miss_val <- unique(all_data$miss_val)
-            
-            # reshape if necessary
-            
-            if(dim(psub)[2]!=length(unique(all_data$person_id))) {
-              
-              psub <- t(psub)
-              
-            }
-            
-            y <- all_data$outcome
-            
-            # only one model, create a standard plot
-            
-            this_sample <- attr(psub,'this_sample')
-            
-            # create grouping variable
-            if(!is.null(group)) {
-              if(object@use_groups) {
-                group_var <- group_id
-              } else {
-                group_var <- person_points
-              }
-              grouped <- TRUE
-            } else {
-              grouped <- FALSE
-            }
-            
-            if(attr(psub,'output')=='all') {
-              y <- as.numeric(y)
-              if(grouped) {
-                
-                out_plot <- bayesplot::ppc_bars_grouped(y=as.numeric(factor(y)),yrep=psub,
-                                                        group=group_var,...)
-                
-              } else {
-                out_plot <- bayesplot::ppc_bars(y=as.numeric(factor(y)),yrep=psub,...)
-                
-                
-              }
-            } else if(attr(psub,'output')=='observed' && attr(psub,'output_type')!='continuous') {
-              # only show observed data for yrep
-              
-              to_remove <- y==miss_val
-              
-              y <- y[to_remove]
-              if(!is.null(group)) {
-                group_var <- group_var[to_remove]
-              }
-              y <- as.numeric(y)
-              
-              save_att <- attributes(p)
-              save_att$dim <- NULL
-              psub <- psub[,to_remove]
-              save_att$dim <- dim(psub)
-              attributes(psub) <- save_att
-              
-                if(grouped) {
-                  
-                  out_plot <- bayesplot::ppc_bars_grouped(y=y,yrep=psub,
-                                                          group=group_var,...)
-                  
-                } else {
-                  out_plot <- bayesplot::ppc_bars(y=y,yrep=psub,...)
-                }
-              
-            } else if(attr(psub,'output')=='observed') {
-              
-              y <- as.numeric(y)
-              
-              #unbounded observed outcomes (i.e., continuous)
-              if(grouped) {
-                out_plot <- bayesplot::ppc_violin_grouped(y=y,yrep=psub,
-                                                          group=group_var,
-                                                          ...)
-              } else {
-                out_plot <- bayesplot::ppc_dens_overlay(y=y,yrep=psub,...)
-              }
-              
-            } else if(attr(psub,'output')=='missing') {
-              
-              y <- as.numeric(y==miss_val)
-              
-              if(grouped) {
-                
-                out_plot <- bayesplot::ppc_bars_grouped(y=y,yrep=psub,
-                                                        group=group_var,...)
-                
-              } else {
-                
-                out_plot <- bayesplot::ppc_bars(y=y,yrep=psub,...)
-                
-              }
-            }
-            
-            out_plot <- out_plot + ggtitle(paste0("Item ",unique(all_data$item_id)))
-            
-            print(out_plot)
-            
-            if(prompt_plot) invisible(readline(prompt="Press [enter] to see next plot: "))
-            
-            
-          })
-        
-          
-        })
-        
-      }
-    
-    
+  if(inherits(ppc_pred, "log_lik")) {
+    stop("ppc_pred must be posterior predictions from id_post_pred with type='predict', not log-likelihoods.")
+  }
+
+  # one draws x observations matrix per item
+  preds <- unlist(ppc_pred, recursive=FALSE)
+
+  if(any(sapply(preds, function(p) !identical(attr(p, "type"), NULL) && attr(p, "type") != "predict"))) {
+    stop("ppc_pred must be posterior predictions from id_post_pred with type='predict', not expected values.")
+  }
+
+  # the observed outcomes and the predictions of each item, labelled with the
+  # IDs of the persons (or groups) and the item. Predictions made with
+  # earlier versions of idealstan only have the indices of persons and items.
+  score_matrix <- object@score_data@score_matrix
+  person_levels <- .id_labels(if(object@use_groups) score_matrix$group_id else score_matrix$person_id)
+
+  pieces <- lapply(preds, function(p) {
+    dat <- attr(p, "data")
+    list(yrep=matrix(as.numeric(p), nrow=nrow(p)),
+         y=as.numeric(dat$outcome),
+         person=if(is.null(dat$person_label)) person_levels[dat$person_id] else dat$person_label,
+         item=if(is.null(dat$item_label)) .id_labels(score_matrix$item_id)[attr(p, "item")] else dat$item_label,
+         miss_val=unique(dat$miss_val),
+         output=attr(p, "output"),
+         output_type=attr(p, "output_type"),
+         model=attr(p, "model"))
+  })
+
+  # subset by item
+
+  if(!is.null(item)) {
+
+    pieces <- pieces[sapply(pieces, `[[`, "item") %in% as.character(item)]
+    if(length(pieces)==0) stop("You specified an item for subsetting that is not in the data used to fit the model.")
+
+  }
+
+  # subset by person or group
+
+  if(!is.null(group)) {
+
+    pieces <- lapply(pieces, function(x) {
+      keep <- x$person %in% as.character(group)
+      x$yrep <- x$yrep[, keep, drop=FALSE]
+      x$y <- x$y[keep]
+      x$person <- x$person[keep]
+      x
+    })
+    pieces <- pieces[sapply(pieces, function(x) length(x$y) > 0)]
+    if(length(pieces)==0) stop("None of the person or group IDs in group are in the predictions.")
+
+  }
+
+  if(combine_item) {
+
+    # combine all the items of one model type into one plot
+
+    models <- sapply(pieces, `[[`, "model")
+
+    if(is.null(which_mod)) {
+
+      if(length(unique(models))>1)
+        stop("Please specify a model type (item type) to plot with which_mod, as there are multiple models/outcomes in the predictions.")
+
+      which_mod <- unique(models)
+
+    } else if(length(which_mod)>1 || !(which_mod %in% models)) {
+
+      stop("Please specify only one model ID for the which_mod parameter that is in the models/item types in the idealstan object.")
+
+    }
+
+    pieces <- pieces[models==as.numeric(which_mod)]
+
+    if(!is.null(type)) {
+
+      pieces <- pieces[sapply(pieces, `[[`, "output_type")==as.character(type)]
+      if(length(pieces)==0) stop('Please specify a type of output that is either "continuous" or "discrete".')
+
+    }
+
+    message("Predicting outcomes for model ID ", which_mod, ".")
+
+    combined <- list(yrep=do.call(cbind, lapply(pieces, `[[`, "yrep")),
+                     y=unlist(lapply(pieces, `[[`, "y")),
+                     person=unlist(lapply(pieces, `[[`, "person")),
+                     miss_val=pieces[[1]]$miss_val,
+                     output=pieces[[1]]$output,
+                     output_type=pieces[[1]]$output_type,
+                     model=pieces[[1]]$model)
+
+    return(.ppc_plot(combined, grouped=!is.null(group), observed_only=observed_only, ...))
+
+  } else {
+
+    # one plot for each item
+
+    out_plots <- lapply(pieces, function(x) {
+
+      out_plot <- .ppc_plot(x, grouped=!is.null(group), observed_only=observed_only, ...) +
+        ggtitle(paste0("Item ", x$item))
+
+      print(out_plot)
+
+      if(prompt_plot) invisible(readline(prompt="Press [enter] to see next plot: "))
+
+      out_plot
+
+    })
+
+    names(out_plots) <- sapply(pieces, `[[`, "item")
+
+    invisible(out_plots)
+
+  }
+
 })
+
+#' IDs of persons, groups or items, by their index in the Stan data
+#'
+#' The index is the factor level, or for integer IDs (such as the group IDs made
+#' by `id_make`), the ID itself.
+#' @noRd
+.id_labels <- function(ids) {
+  if(is.factor(ids)) levels(ids) else as.character(seq_len(max(as.numeric(ids))))
+}
+
+#' Plot the observed outcomes of some items against their posterior predictions
+#'
+#' `x` holds the predictions (`yrep`, draws x observations), the outcomes `y` as
+#' passed to Stan, the person IDs, the code of missing outcomes and the
+#' `output` of the predictions (see `id_post_pred`).
+#' @noRd
+.ppc_plot <- function(x, grouped=FALSE, observed_only=FALSE, ...) {
+
+  inflate <- x$model %in% c(2,4,6,8,10,12,14,16,18)
+  is_miss <- .miss_rows(x$y, x$miss_val, inflate)
+
+  if(x$output=='all') {
+
+    # outcomes and missing values together: missing values have their own
+    # category, coded as in the data
+    if(observed_only && inflate) {
+      stop("observed_only=TRUE needs predictions of the observed outcomes only. Make them with id_post_pred(..., output='observed').")
+    }
+    keep <- rep(TRUE, length(x$y))
+    discrete <- TRUE
+
+  } else if(x$output=='observed') {
+
+    # predictions of the outcome, compared with the outcomes that were observed
+    keep <- !is_miss
+    discrete <- x$output_type=='discrete'
+
+  } else {
+
+    # whether each outcome is missing
+    x$y <- as.numeric(is_miss)
+    keep <- rep(TRUE, length(x$y))
+    discrete <- TRUE
+
+  }
+
+  y <- x$y[keep]
+  yrep <- x$yrep[, keep, drop=FALSE]
+  group_var <- x$person[keep]
+
+  if(discrete) {
+
+    if(grouped) {
+      bayesplot::ppc_bars_grouped(y=y, yrep=yrep, group=group_var, ...)
+    } else {
+      bayesplot::ppc_bars(y=y, yrep=yrep, ...)
+    }
+
+  } else {
+
+    if(grouped) {
+      bayesplot::ppc_violin_grouped(y=y, yrep=yrep, group=group_var, ...)
+    } else {
+      bayesplot::ppc_dens_overlay(y=y, yrep=yrep, ...)
+    }
+
+  }
+
+}
 
 
 #' Helper Function for `loo` calculation

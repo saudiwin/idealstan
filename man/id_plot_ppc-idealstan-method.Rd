@@ -23,7 +23,8 @@
 \item{ppc_pred}{The output of the \code{\link[=id_post_pred]{id_post_pred()}} function on a fitted idealstan object}
 
 \item{group}{A character vector of the person or group IDs
-over which to subset the predictive distribution}
+over which to subset the predictive distribution. Each person or group gets
+its own panel.}
 
 \item{item}{A character vector of the item IDs
 over which to subset the predictive distribution}
@@ -44,14 +45,18 @@ However, if both continuous and discrete items are present, will
 throw an error if NULL.}
 
 \item{observed_only}{If the outcome is discrete and has missing data inflation,
-set to TRUE to only see the observed responses in the plot or FALSE to see all of the
-responses (missing data category will be the largest).}
+the default predictions of \code{\link[=id_post_pred]{id_post_pred()}} (\code{output='all'}) show the missing
+values as their own category (often the largest). To see only the observed
+responses, make the predictions with \code{id_post_pred(..., output='observed')}:
+\code{observed_only=TRUE} then makes sure that they are, and gives an error for
+predictions that include the missing category.}
 
 \item{...}{Other arguments passed on to \code{\link[bayesplot:PPC-discrete]{bayesplot::ppc_bars()}}}
 }
 \value{
 A \code{ggplot2} object (from the \code{bayesplot} package) comparing observed and
-posterior-predicted outcome distributions.
+posterior-predicted outcome distributions. If \code{combine_item=FALSE}, the plots
+are printed one at a time and a list of them, one per item, is returned invisibly.
 }
 \description{
 This function is the actual method for generating posterior distributions
@@ -69,10 +74,8 @@ this function can either produce one predictive distribution for all items
 distributions between items, such as continuous and dichotomous values.
 You can also subset the
 posterior predictions over
-legislators/persons or
-bills/item sby specifying the ID of each in the original data as a character vector.
-Only persons or items can be specified,
-not both.
+legislators/persons and
+bills/items by specifying the ID of each in the original data as a character vector.
 
 If you specify a value for \code{group} that is either a person ID or a group ID
 (depending on whether a person or group-level model was fit), then you can see the

@@ -5,6 +5,10 @@
 
 library(tools)
 
+# R CMD check runs the examples itself; this file reruns them through
+# example() for local testing
+skip_on_cran()
+
 # ── helpers ───────────────────────────────────────────────────────────────────
 
 .has_examples <- function(rd) {

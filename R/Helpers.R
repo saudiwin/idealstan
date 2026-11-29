@@ -1091,7 +1091,7 @@ process_init_pathfinder <- function(init, num_procs, model_variables = NULL,
   
     validate_fit_init(init, model_variables)
     # Convert from data.table to data.frame
-    draws_df = init$draws(format = "df")
+    draws_df = init$draws(format = "draws_df")
     if (is.null(model_variables)) {
       model_variables = init$metadata()$stan_variable_sizes
     }
@@ -1255,6 +1255,34 @@ process_init_pathfinder <- function(init, num_procs, model_variables = NULL,
 
 #' Helper function for preparing person ideal point plot data
 #' @noRd
+#' Group labels of the group IDs in the score matrix
+#'
+#' `group_id` is a factor of the groups' labels. In objects made with idealstan
+#' 1.0 it was an integer, the position of the label among the levels of the
+#' original column, so map those back to the labels in the data given to
+#' `id_make()`.
+#' @noRd
+.group_label <- function(group_id, func_args=NULL) {
+
+  if(is.factor(group_id)) return(as.character(group_id))
+
+  col <- func_args$group_id
+
+  if(is.character(col) && length(col) == 1 && col %in% names(func_args$score_data)) {
+    orig <- func_args$score_data[[col]]
+    if(is.factor(orig) || is.character(orig)) {
+      labels <- levels(factor(orig))
+      known <- !is.na(group_id) & group_id %in% seq_along(labels)
+      out <- as.character(group_id)
+      out[known] <- labels[group_id[known]]
+      return(out)
+    }
+  }
+
+  as.character(group_id)
+
+}
+
 .prepare_legis_data <- function(object,
                                 high_limit=NULL,
                                 low_limit=NULL,
@@ -1368,24 +1396,7 @@ process_init_pathfinder <- function(init, num_procs, model_variables = NULL,
              time_id_num=as.numeric(factor(!!quo(time_id))),
              group_id_num=as.numeric(!!quo(group_id)))
 
-    # Map numeric group_id back to original labels if available
-    func_args <- object@score_data@func_args
-    if(!is.null(func_args$score_data) && !is.null(func_args$group_id)) {
-      orig_group_col <- func_args$group_id
-      if(orig_group_col %in% names(func_args$score_data)) {
-        orig_groups <- func_args$score_data[[orig_group_col]]
-        if(is.factor(orig_groups) || is.character(orig_groups)) {
-          group_mapping <- tibble(
-            group_id_int = as.integer(factor(orig_groups)),
-            group_label = as.character(orig_groups)
-          ) %>% distinct()
-          person_ids <- person_ids %>%
-            left_join(group_mapping, by = c("group_id" = "group_id_int")) %>%
-            mutate(group_id = if_else(!is.na(group_label), group_label, as.character(group_id))) %>%
-            select(-group_label)
-        }
-      }
-    }
+    person_ids$group_id <- .group_label(person_ids$group_id, object@score_data@func_args)
     
     if(object@use_groups) {
       person_params <-  person_params %>% 
@@ -1489,32 +1500,10 @@ process_init_pathfinder <- function(init, num_procs, model_variables = NULL,
     person_data <- distinct(select(object@score_data@score_matrix,
                                    person_id,group_id))
 
-    # Map numeric group_id back to original labels if available
-    func_args <- object@score_data@func_args
-    if(!is.null(func_args$score_data) && !is.null(func_args$group_id)) {
-      orig_group_col <- func_args$group_id
-      if(orig_group_col %in% names(func_args$score_data)) {
-        orig_groups <- func_args$score_data[[orig_group_col]]
-        if(is.factor(orig_groups) || is.character(orig_groups)) {
-          group_mapping <- tibble(
-            group_id = as.integer(factor(orig_groups)),
-            group_label = as.character(orig_groups)
-          ) %>% distinct()
-          person_data <- person_data %>%
-            left_join(group_mapping, by = "group_id") %>%
-            mutate(group_id = if_else(!is.na(group_label), group_label, as.character(group_id))) %>%
-            select(-group_label)
-        }
-      }
-    }
-
-    # add in all data in the person_data object
-    if(object@use_groups) {
-      person_data <- mutate(person_data,id_num=as.numeric(factor(group_id)))
-
-    } else {
-      person_data <- mutate(person_data,id_num=as.numeric(person_id))
-    }
+    # the index of each person's (or group's) parameter, as in the Stan data
+    person_data <- mutate(person_data,
+                          id_num=as.numeric(if(object@use_groups) group_id else person_id),
+                          group_id=.group_label(group_id, object@score_data@func_args))
     
     person_ids <- left_join(person_ids,person_data)
     
@@ -4543,7 +4532,7 @@ return(as.vector(idx))
                                           phi=item$phi,
                                           cutpoints=item$cutpoints,
                                           type=type,
-                                          output=output)
+                                          output=if(is.null(item$output)) output else item$output)
 
   # pass along sample info
   attr(out_predict,'this_sample') <- this_sample
@@ -4552,7 +4541,10 @@ return(as.vector(idx))
                                    item_id=item$bill_points,
                                    time_id=item$time_points,
                                    miss_val=item$miss_val,
-                                   outcome=item$outcome)
+                                   outcome=item$outcome,
+                                   person_label=item$person_labels,
+                                   item_label=item$item_label)
+  attr(out_predict,'type') <- type
   attr(out_predict,'model') <- item$model_id
   attr(out_predict,"order_id") <- item$cuts
   attr(out_predict,'item') <- item$item_point

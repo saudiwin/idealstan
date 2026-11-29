@@ -188,7 +188,8 @@ test_that("pinned persons get the values they were given", {
                 fix_high = c(0.7, 2.6), fix_low = -1.5, seed = 1)
   ))
 
-  stan_data <- jsonlite::fromJSON(fit@stan_samples$data_file())
+  # the data passed to Stan
+  stan_data <- fit@this_data
   pins <- setNames(stan_data$fix_high, stan_data$restrict_high)
 
   expect_equal(unname(pins[c("7", "3")]), c(0.7, 2.6))
@@ -274,6 +275,10 @@ test_that("ordinal models don't need ordered_id when every item is ordinal", {
 })
 
 test_that("a model that mixes ordinal and other items needs ordered_id", {
+  # id_estimate compiles the model before it checks the data
+  skip_on_cran()
+  skip_if_not_installed("cmdstanr")
+
   votes <- ordinal_votes(ordered_id = FALSE)
   # make the first five items binary
   binary <- votes$item %in% paste0("i", 1:5)
@@ -297,4 +302,65 @@ test_that("id_plot_persons shows item midpoints for a model without groups", {
   fit <- fit_ordinal(ordinal_votes(), model_type = 3)
 
   expect_s3_class(suppressWarnings(id_plot_persons(fit, item_plot = "i1")), "ggplot")
+})
+
+test_that("groups are pinned, summarised and plotted by their labels", {
+  skip_on_cran()
+  skip_if_not_installed("cmdstanr")
+
+  set.seed(3)
+  sim <- id_sim_gen(num_person = 30, num_items = 20)
+  # parties from the true ideal points
+  truth <- sim@simul_data$true_person[, 1]
+  party <- cut(truth, quantile(truth, c(0, 1/3, 2/3, 1)), include.lowest = TRUE,
+               labels = c("Left", "Center", "Right"))
+  votes <- data.frame(person = sim@score_matrix$person_id,
+                      item = sim@score_matrix$item_id,
+                      party = as.character(party[as.numeric(sim@score_matrix$person_id)]),
+                      outcome = as.integer(sim@score_matrix$outcome_disc) - 1L)
+
+  data <- suppressMessages(id_make(votes, outcome_disc = "outcome", person_id = "person",
+                                   item_id = "item", group_id = "party"))
+  fit <- suppressMessages(suppressWarnings(
+    id_estimate(data, use_groups = TRUE, use_method = "pathfinder", ncores = 1,
+                fixtype = "prefix", restrict_ind_high = "Right", restrict_ind_low = "Left",
+                seed = 1)
+  ))
+
+  groups <- suppressMessages(summary(fit)) |>
+    dplyr::distinct(Group, `Posterior Median`)
+  expect_setequal(groups$Group, c("Left", "Center", "Right"))
+  median_of <- function(g) groups$`Posterior Median`[groups$Group == g]
+  expect_gt(median_of("Right"), median_of("Center"))
+  expect_gt(median_of("Center"), median_of("Left"))
+
+  expect_error(
+    suppressMessages(id_estimate(data, use_groups = TRUE, use_method = "pathfinder",
+                                 fixtype = "prefix", restrict_ind_high = "Up",
+                                 restrict_ind_low = "Left")),
+    "not in the data")
+
+  # plots of some groups only
+  g <- suppressMessages(id_plot_persons(fit, include = "Center"))
+  expect_equal(unique(as.character(g$data$group_id)), "Center")
+  expect_error(suppressMessages(id_plot_persons(fit, include = "Up")), "not in the data")
+
+  # objects made with idealstan 1.0 stored the groups as integers
+  old <- fit
+  old@score_data@score_matrix$group_id <- as.integer(old@score_data@score_matrix$group_id)
+  expect_equal(suppressMessages(summary(old))$Group, suppressMessages(summary(fit))$Group)
+
+  # persons, with the parties as labels
+  fit <- suppressMessages(suppressWarnings(
+    id_estimate(data, use_method = "pathfinder", ncores = 1, fixtype = "prefix",
+                restrict_ind_high = as.character(which.max(truth)),
+                restrict_ind_low = as.character(which.min(truth)), seed = 1)
+  ))
+  expect_setequal(suppressMessages(summary(fit))$Group, c("Left", "Center", "Right"))
+  g <- suppressMessages(id_plot_persons(fit, include = c("1", "2")))
+  expect_setequal(as.character(g$data$person_id), c("1", "2"))
+  g <- suppressMessages(id_plot_persons(fit, sample_persons = 0.5))
+  expect_equal(nrow(g$data), 15)
+  # numeric item IDs
+  expect_s3_class(suppressMessages(suppressWarnings(id_plot_persons(fit, item_plot = 3))), "ggplot")
 })

@@ -103,7 +103,8 @@ test_that("the Stan and R log-likelihoods agree with two dimensions", {
 
   check <- function(sim_args, ...) {
     set.seed(1)
-    fit <- fit_2d(do.call(id_sim_gen, sim_args), ...)
+    # stan_lp() runs the CmdStan executable of the fit
+    fit <- fit_2d(do.call(id_sim_gen, sim_args), backend = "cmdstanr", ...)
     r_ll <- rowSums(unclass(suppressMessages(id_post_pred(fit, type = "log_lik"))))
     max(abs(stan_log_lik(fit) - r_ll))
   }

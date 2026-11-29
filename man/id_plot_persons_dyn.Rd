@@ -124,6 +124,10 @@ make it clear.
 
 # First create data and run a model
 
+# absences become missing values, and the votes 0 (No) and 1 (Yes)
+senate114$cast_code <- ifelse(senate114$cast_code=="Absent", NA,
+                              as.integer(senate114$cast_code) - 1L)
+
 to_idealstan <-   id_make(score_data = senate114,
 outcome_disc = 'cast_code',
 person_id = 'bioname',

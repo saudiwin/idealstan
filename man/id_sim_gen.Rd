@@ -85,7 +85,7 @@ model parameters.}
 the effect of item missing covariates on absence discrimination parameters (nu).
 Length must match the number of columns in \code{item_miss_cov} matrix.}
 
-\item{model_type}{One of \code{'binary'}, \code{'ordinal_rating'}, \code{'ordinal_grm'}, \code{'poisson'}
+\item{model_type}{One of \code{'binary'}, \code{'ordinal_ratingscale'}, \code{'ordinal_grm'}, \code{'poisson'}
 \code{'normal'}, \code{'lognormal'}, \code{'ordbeta'} or \code{'binomial'}}
 
 \item{latent_space}{Whether to use the latent space formulation of the ideal point model

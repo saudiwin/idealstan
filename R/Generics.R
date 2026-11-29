@@ -187,7 +187,7 @@ setMethod('sample_model',signature(object='idealdata'),
               
               this_data$debug_mode <- 0
               
-              init_vals <- try(object@stanmodel_map$pathfinder(data=this_data,
+              init_vals <- try(.stan_pathfinder(object@stanmodel_map, data=this_data,
                                           refresh=this_data$id_refresh,
                                           num_threads=ncores,
                                           num_paths=1,
@@ -210,11 +210,11 @@ setMethod('sample_model',signature(object='idealdata'),
                 
                 message("Pathfinder failed; attempting without PSIS resampling.")
                 
-                init_vals <- try(object@stanmodel_map$laplace(data=this_data,
-                                                          refresh=0,threads=ncores,
-                                                          draws=1000,
-                                                          init=init_vals_orig[1],
-                                                          seed=seed))
+                init_vals <- try(.stan_laplace(object@stanmodel_map, data=this_data,
+                                               refresh=0,num_threads=ncores,
+                                               draws=1000,
+                                               init=init_vals_orig[1],
+                                               seed=seed))
                 
               }
               
@@ -434,26 +434,27 @@ setMethod('sample_model',signature(object='idealdata'),
                   # give informative starting values a shot, if they fail then just do 
                   # pure random
               
-                  out_model <- try(object@stanmodel_map$sample(data=this_data,chains=nchains,iter_sampling=niters,
-                                                           parallel_chains=nchains,
-                                                           threads_per_chain=ifelse(floor(ncores/nchains)>0,floor(ncores/nchains),1),
-                                                           iter_warmup=warmup,
-                                                           init=init_vals,
-                                                           output_dir=save_files,
-                                                           refresh=this_data$id_refresh,
-                                                           seed=seed,
-                                                           ...))
+                  out_model <- try(.stan_sample(object@stanmodel_map, data=this_data,chains=nchains,
+                                                iter_sampling=niters,
+                                                ncores=ncores,
+                                                iter_warmup=warmup,
+                                                init=init_vals,
+                                                output_dir=save_files,
+                                                refresh=this_data$id_refresh,
+                                                seed=seed,
+                                                ...))
                   if('try-error' %in% class(out_model)) {
                     
                     message("Finding initialization with pathfinder/laplace failed, using random inits on (-2,2).")
                     
-                    out_model <- try(object@stanmodel_map$sample(data=this_data,chains=nchains,iter_sampling=niters,
-                                                                 parallel_chains=nchains,
-                                                                 threads_per_chain=ifelse(floor(ncores/nchains)>0,floor(ncores/nchains),1),init=init_vals,
-                                                                 iter_warmup=warmup,
-                                                                 output_dir=save_files,
-                                                                 refresh=this_data$id_refresh,
-                                                                 ...))
+                    out_model <- try(.stan_sample(object@stanmodel_map, data=this_data,chains=nchains,
+                                                  iter_sampling=niters,
+                                                  ncores=ncores,
+                                                  init=init_vals,
+                                                  iter_warmup=warmup,
+                                                  output_dir=save_files,
+                                                  refresh=this_data$id_refresh,
+                                                  ...))
                     
                   }
                   
@@ -462,7 +463,7 @@ setMethod('sample_model',signature(object='idealdata'),
               } else if (use_method=="pathfinder") {
                 
               message("Estimating model with Pathfinder for inference (approximation of true posterior).")
-              out_model <- object@stanmodel_map$pathfinder(data=this_data,
+              out_model <- .stan_pathfinder(object@stanmodel_map, data=this_data,
                               draws=niters,
                               init=init_vals,
                               num_paths=nchains,num_threads=ncores,
@@ -472,13 +473,13 @@ setMethod('sample_model',signature(object='idealdata'),
               
               } else if (use_method=="laplace") {
               
-                out_model <- object@stanmodel_map$laplace(data=this_data,
-                                                             draws=niters,
-                                                             init=init_vals[1],
-                                                             threads=ncores,
-                                                             refresh=this_data$id_refresh,
-                                                             seed=seed,
-                                                             ...)
+                out_model <- .stan_laplace(object@stanmodel_map, data=this_data,
+                                           draws=niters,
+                                           init=init_vals[1],
+                                           num_threads=ncores,
+                                           refresh=this_data$id_refresh,
+                                           seed=seed,
+                                           ...)
                 
             }
             
@@ -940,14 +941,22 @@ setGeneric('launch_shinystan',signature='object',
 
 #' Function to Launch Shinystan with an \code{idealstan} Object
 #' 
-#' This wrapper will pull the \code{rstan} samples out of a fitted \code{idealstan} model and then launch
+#' This wrapper will pull the posterior draws out of a fitted \code{idealstan} model and then launch
 #' \code{\link[shinystan]{launch_shinystan}}. This function is useful for examining convergence statistics of the 
-#' underlying MCMC sampling.
+#' underlying MCMC sampling. It works with models fitted with either backend ('cmdstanr' or
+#' 'stanr'). Models fitted with \code{use_method="pathfinder"} or \code{"laplace"} have no
+#' sampler diagnostics, so only their draws are shown.
 #' 
 #' @seealso \code{\link[shinystan]{shinystan}}
 #' @param object A fitted \code{idealstan} object
-#' @param pars A character vector of parameters to select from the underlying \code{rstan} model object
-#' @param ... Other parameters passed on to \code{\link[shinystan]{shinystan}}
+#' @param pars A character vector of the parameters to show. The default shows the ideal
+#' points, the discriminations and difficulties of the items, and, for ordinal models, the
+#' cutpoints (\code{'steps_votes'} and \code{'steps_votes_grm'} select the cutpoints of
+#' every ordinal model type). \code{NULL} shows every parameter, which can be slow for large
+#' models.
+#' @param ... Other parameters passed on to \code{\link[shinystan]{launch_shinystan}} and
+#' from there to \code{shiny::runApp()}, such as \code{port}. Whether a browser is
+#' opened is set with \code{options(shiny.launch.browser = )}.
 #' @examples
 #' \donttest{
 #' data('senate114')
@@ -974,11 +983,13 @@ setMethod(launch_shinystan,signature(object='idealstan'),
                                  "B_int_free",
                                  'steps_votes',
                                  'steps_votes_grm'),...) {
-            if(requireNamespace("shinystan", quietly = FALSE) && packageDescription("shinystan")$Version=="3.0.0") {
-              shinystan::launch_shinystan(object@stan_samples,...)
-            } else {
-              stop("You need to install version 3.0.0 of package shinystan. To do so, use remotes::install_github('stan-dev/shinystan', ref='v3-alpha') ")
+            if(!requireNamespace("shinystan", quietly = TRUE) ||
+               utils::packageVersion("shinystan") < "2.6.0") {
+              stop("launch_shinystan() needs version 2.6.0 or later of package shinystan. ",
+                   "To install it, use install.packages('shinystan').", call.=FALSE)
             }
+
+            shinystan::launch_shinystan(.as_shinystan(object, pars), ...)
             
           })
 

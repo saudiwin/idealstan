@@ -54,7 +54,7 @@
     "already_facet", "person_lines", "sampled_data", "highlight",
     "draw_line_alpha", "person_line_alpha", "line_size", "plot_text",
     "text_size_label", "use_ci", "plot_lines",
-    "group_label", "item_name", "order_val", "true_value")
+    "group_label", "item_name", "order_val", "true_value", "Time_Point")
   
   utils::globalVariables(variable_list)
   

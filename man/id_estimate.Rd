@@ -68,6 +68,7 @@ id_estimate(
   gp_nugget = 0.1,
   gp_rho = 0.5,
   gp_alpha = 0.5,
+  backend = NULL,
   cmdstan_path_user = NULL,
   map_over_id = "persons",
   save_files = NULL,
@@ -364,6 +365,14 @@ squared-exponential kernel}
 \item{gp_alpha}{The mean of the exponential prior of the alpha parameters of the
 GP squared-exponential kernel}
 
+\item{backend}{The R package used to run Stan: \code{"cmdstanr"}, which runs a
+CmdStan installation, or \code{"stanr"}, which runs Stan inside R and doesn't need
+CmdStan. The default (\code{NULL}) uses the option \code{idealstan.backend} if it is set
+(for example with \code{options(idealstan.backend = "stanr")}), and otherwise
+cmdstanr if it and CmdStan are installed and stanr if not. With stanr, all MCMC
+chains start from the same initial values, and \code{save_files}, \code{compile_optim}
+and \code{cmdstan_path_user} don't apply.}
+
 \item{cmdstan_path_user}{Default is NULL, and so will default to whatever is set in
 \code{cmdstanr} package. Specify a file path  here to use a different \code{cmdtstan}
 installation.}
@@ -376,7 +385,8 @@ distinct values to improve parallelization.}
 \item{save_files}{The location to save CSV files with MCMC draws from \code{cmdstanr}.
 The default is \code{NULL}, which will use a folder in the package directory.}
 
-\item{compile_optim}{Whether to use Stan compile optimization flags (off by default)}
+\item{compile_optim}{Whether to use Stan compile optimization flags (off by default).
+Only applies to \code{backend = "cmdstanr"}.}
 
 \item{debug}{For debugging purposes, turns off threading to enable more informative
 error messages from Stan. Also recompiles model objects.}
@@ -389,7 +399,9 @@ statements to the console. A level of 1 will print log-probability before
 and after likelihood functions are calculated. A level of 2 will also
 print out the log probability contributions of priors. Default is 0.}
 
-\item{...}{Additional parameters passed on to Stan's sampling engine. See \link[cmdstanr:model-method-sample]{cmdstanr::sample} for more information.}
+\item{...}{Additional parameters passed on to Stan's sampling engine. See \link[cmdstanr:model-method-sample]{cmdstanr::sample} for more information
+(stanr's \verb{$sample()}, \verb{$pathfinder()} and \verb{$laplace()} methods take the same arguments,
+other than those for CmdStan's output files).}
 }
 \value{
 A fitted \code{\link[=idealstan]{idealstan()}} object that contains posterior samples of all parameters either via full Bayesian inference

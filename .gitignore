@@ -42,5 +42,9 @@ model-172a441fafb42.stan
 inst/stan_files/irt_standard_map
 inst/stan_files/sim_gp
 
+# compiled Stan models (built locally by stanr)
+inst/stan_files/.*.so
+inst/stan_files/.*.dll
+
 /.quarto/
 **/*.quarto_ipynb

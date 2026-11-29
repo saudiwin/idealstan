@@ -20,8 +20,8 @@
   
   message("(First Step): Estimating model with Pathfinder (variational inference) to identify modes to constrain.")
   
-  post_modes <- object@stanmodel_map$pathfinder(data =this_data,num_threads=ncores,
-                                                num_paths=1,psis_resample=FALSE)
+  post_modes <- .stan_pathfinder(object@stanmodel_map, data=this_data, num_threads=ncores,
+                                 num_paths=1, psis_resample=FALSE)
   
   # pull out unidentified parameters
   

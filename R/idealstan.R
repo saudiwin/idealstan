@@ -3,7 +3,7 @@
 #' R Interface to Stan for Item-Response Theory Ideal Point Models
 #'
 #' See the README on
-#' [GitHub](https://github.com/saudiwin/idealstan/blob/master/README.md)
+#' [GitHub](https://github.com/saudiwin/idealstan)
 #'
 #' @keywords internal
 #' @aliases idealstan-package
