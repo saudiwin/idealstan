@@ -1719,6 +1719,123 @@ plot_md_recovery(md_results_list[[length(md_results_list)]])
 id_plot_persons_dyn(md_rw_est, dim=2, use_ci=FALSE) + guides(colour="none")
 ```
 
+## Inference with stanr
+
+```{r stanr_check}
+# 'stanr' runs Stan inside R, without a CmdStan installation; the chunks below
+# are skipped when it isn't installed
+has_stanr <- requireNamespace("stanr", quietly = TRUE)
+```
+
+### Binary 2-PL, compared with cmdstanr
+
+```{r stanr_binary, eval=has_stanr}
+# the data and item pins of the first model, fitted with stanr instead of
+# cmdstanr (with stanr, both chains start from the same pathfinder draw)
+bin_irt_2pl_stanr <- id_estimate(idealdata=bin_irt_2pl_sim,
+                                 model_type=1,backend="stanr",init_pathfinder = TRUE,
+                                 restrict_ind_high = high_ids$item_id,
+                                 restrict_ind_low = low_ids$item_id,
+                                 restrict_N_high = high_ids$shape,
+                                 restrict_sd_low = low_ids$shape,
+                                 restrict_sd_high = high_ids$scale,
+                                 restrict_N_low = low_ids$scale,
+                                 fixtype='prefix',const_type = "items",
+                                 person_sd = 3,
+                                 nchains=2,ncores=4,niters = 500,warmup=500)
+class(bin_irt_2pl_stanr@stan_samples)
+id_plot_rhats(bin_irt_2pl_stanr)
+sim_results_list[[length(sim_results_list) + 1]] <- collect_sim_results(bin_irt_2pl_stanr, "Binary IRT 2-PL (stanr)", 1)
+```
+
+```{r stanr_binary_compare, eval=has_stanr}
+# posterior medians of the ideal points from the two backends
+person_medians <- function(est, backend) {
+  summary(est) %>%
+    transmute(Person=as.character(Person), median=`Posterior Median`, backend=backend)
+}
+
+compare_backends <- bind_rows(person_medians(bin_irt_2pl_est, "cmdstanr"),
+                              person_medians(bin_irt_2pl_stanr, "stanr")) %>%
+  pivot_wider(names_from=backend, values_from=median)
+
+cor(compare_backends$cmdstanr, compare_backends$stanr)
+
+ggplot(compare_backends, aes(x=cmdstanr, y=stanr)) +
+  geom_point(alpha=0.5) +
+  geom_abline(slope=1, intercept=0, linetype=2, colour="red") +
+  theme_minimal() +
+  labs(x="Posterior median (cmdstanr)", y="Posterior median (stanr)")
+```
+
+```{r stanr_binary_plot, eval=has_stanr}
+id_plot_legis(bin_irt_2pl_stanr,show_true = T)
+```
+
+### Inflated ordinal rating scale
+
+```{r stanr_ordinal_abs, eval=has_stanr}
+# the data of the inflated ordinal model above
+ord_irt_abs_stanr <- id_estimate(idealdata=ord_irt_abs_sim,
+                                 model_type=4,backend="stanr",
+                                 restrict_ind_high = as.character(which.max(ord_irt_abs_sim@simul_data$true_person)),
+                                 restrict_ind_low = as.character(which.min(ord_irt_abs_sim@simul_data$true_person)),
+                                 fix_high = max(ord_irt_abs_sim@simul_data$true_person),
+                                 fix_low = min(ord_irt_abs_sim@simul_data$true_person),
+                                 fixtype='prefix',nchains=2,ncores=4)
+id_plot_rhats(ord_irt_abs_stanr)
+sim_results_list[[length(sim_results_list) + 1]] <- collect_sim_results(ord_irt_abs_stanr, "Inflated Ordinal Rating Scale (stanr)", 4)
+```
+
+```{r stanr_ordinal_abs_plot, eval=has_stanr}
+id_plot_legis(ord_irt_abs_stanr,show_true = T)
+```
+
+```{r stanr_ordinal_abs_pred, eval=has_stanr}
+ord_irt_abs_stanr %>%
+  id_post_pred %>%
+  id_plot_ppc(ord_irt_abs_stanr,ppc_pred=.)
+```
+
+### Two dimensions, backend set as an option
+
+```{r stanr_option, eval=has_stanr}
+# with the option set, id_estimate() uses stanr without the backend argument
+old_backend <- options(idealstan.backend = "stanr")
+md_stanr <- id_estimate(idealdata=md_sim,
+                        model_type=1,
+                        num_dim=2,
+                        restrict_ind_high = as.character(md_pin$high),
+                        restrict_ind_low = as.character(md_pin$low),
+                        restrict_ind_dim = as.character(md_pin$dim),
+                        fixtype='prefix',nchains=2,ncores=4,niters=500,warmup=500)
+options(old_backend)
+class(md_stanr@stan_samples)
+id_plot_rhats(md_stanr)
+md_results_list[[length(md_results_list) + 1]] <- collect_md_results(md_stanr, "2D Binary, Persons Pinned (stanr)")
+plot_md_recovery(md_results_list[[length(md_results_list)]])
+```
+
+### Pathfinder with automatic identification
+
+```{r stanr_pathfinder, eval=has_stanr}
+# pathfinder approximates the posterior; fixtype='vb_full' picks the persons to
+# pin from its own pathfinder run
+bin_pf_stanr <- id_estimate(idealdata=bin_irt_2pl_sim,
+                            model_type=1,backend="stanr",
+                            use_method="pathfinder",fixtype='vb_full',ncores=4)
+class(bin_pf_stanr@stan_samples)
+id_plot_legis(bin_pf_stanr,show_true = T)
+```
+
+### Shinystan
+
+```{r stanr_shinystan, eval=has_stanr}
+# shinystan works with fits from either backend; it opens in a browser, so it
+# only runs interactively
+if(interactive()) launch_shinystan(bin_irt_2pl_stanr)
+```
+
 # Simulation Recovery Summary
 
 ```{r sim_summary}
