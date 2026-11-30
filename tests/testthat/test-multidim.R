@@ -19,10 +19,24 @@ stan_lp <- function(fit, prior_only = FALSE) {
     jsonlite::write_json(d, dat, auto_unbox = TRUE, digits = NA)
   }
   out <- tempfile(fileext = ".csv")
-  system2(fit@stan_samples$runset$exe_file(),
-          c("log_prob", paste0("constrained_params=", fit@stan_samples$output_files()[1]),
-            "jacobian=1", "data", paste0("file=", dat), "output", paste0("file=", out)),
-          env = "STAN_NUM_THREADS=1", stdout = FALSE, stderr = FALSE)
+  # system2(env = ) can't set variables for an executable on Windows, so they
+  # are set here and restored afterwards. On Windows, the model also needs
+  # CmdStan's TBB library on the PATH, which cmdstanr adds when it runs a model.
+  old <- Sys.getenv(c("STAN_NUM_THREADS", "PATH"), unset = NA)
+  on.exit(for (v in names(old)) {
+    if (is.na(old[[v]])) Sys.unsetenv(v) else do.call(Sys.setenv, as.list(old[v]))
+  }, add = TRUE)
+  Sys.setenv(STAN_NUM_THREADS = "1")
+  if (.Platform$OS.type == "windows") {
+    tbb <- file.path(cmdstanr::cmdstan_path(), "stan", "lib", "stan_math", "lib", "tbb")
+    Sys.setenv(PATH = paste(tbb, Sys.getenv("PATH"), sep = .Platform$path.sep))
+  }
+  status <- system2(fit@stan_samples$runset$exe_file(),
+                    c("log_prob", paste0("constrained_params=", fit@stan_samples$output_files()[1]),
+                      "jacobian=1", "data", paste0("file=", dat), "output", paste0("file=", out)),
+                    stdout = FALSE, stderr = FALSE)
+  if (!identical(as.integer(status), 0L) || !file.exists(out))
+    stop("CmdStan's log_prob method failed (status ", status, ")")
   utils::read.csv(out, comment.char = "#")$lp__
 }
 
