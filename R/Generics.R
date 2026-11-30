@@ -202,85 +202,61 @@ setMethod('sample_model',signature(object='idealdata'),
               #                                               draws=1000,
               #                                               init=init_vals_orig[1]))
 
-              # if fitting fails, we won't get variance in the draws
-              
-              c1 <- init_vals$draws()
-              
-              if(is.null(c1) || sd(init_vals$draws()[,1])==0) {
-                
-                message("Pathfinder failed; attempting without PSIS resampling.")
-                
+              # if fitting fails, there are no draws, or no variance in them.
+              # A failed cmdstanr fit only fails when its draws are read, and
+              # a failed stanr fit is a try-error
+
+              if(!.has_draws(init_vals) || sd(init_vals$draws()[,1])==0) {
+
+                message("Pathfinder failed to find starting values; trying the Laplace approximation.")
+
                 init_vals <- try(.stan_laplace(object@stanmodel_map, data=this_data,
                                                refresh=0,num_threads=ncores,
                                                draws=1000,
                                                init=init_vals_orig[1],
                                                seed=seed))
-                
+
               }
-              
+
               this_data$debug_mode <- debug_orig
-              
-              # manually extract init values and check for good inits
-              # return inits as list
-              
-              draws_init <- process_init_pathfinder(init_vals,num_procs=nchains)
 
-              # check for very high/low for discrimination parameters
-              # that might lead to overflow/underflow/log(0) errors
-              # on init
-
-              draws_init <- lapply(draws_init, function(td) {
-
-                if(any(td$sigma_reg_free>0.9999)) {
-
-                  td$sigma_reg_free[td$sigma_reg_free> 0.9999] <- td$sigma_reg_free[td$sigma_reg_free > 0.9999] - 0.001
-
-                }
-
-                if(any(td$sigma_reg_free < -0.9999)) {
-
-                  td$sigma_reg_free[td$sigma_reg_free < -0.9999] <- td$sigma_reg_free[td$sigma_reg_free < -0.9999] + 0.001
-
-                }
-                
-                if("sigma_abs_free" %in% names(td)) {
-                  
-                  if(any(td$sigma_abs_free>0.9999)) {
-                    
-                    td$sigma_reg_free[td$sigma_reg_free> 0.9999] <- td$sigma_reg_free[td$sigma_reg_free > 0.9999] - 0.001
-                    
-                  }
-                  
-                  if(any(td$sigma_abs_free < -0.9999)) {
-                    
-                    td$sigma_reg_free[td$sigma_reg_free < -0.9999] <- td$sigma_reg_free[td$sigma_reg_free < -0.9999] + 0.001
-                    
-                  }
-                  
-                  
-                }
-
-                return(td)
-              })
-              
-              if(this_data$debug_mode>0) {
-                
-                saveRDS(draws_init, paste0("~/draws_init_",as.numeric(Sys.time()),".rds"))
-                
-              }
-              
               # if it still doesn't work, do random inits
-              
-              c1 <- try(init_vals$draws())
-              
-              if(is.null(c1) || 'try-error' %in% class(c1) || sd(init_vals$draws()[,1])==0) {
-                
+
+              if(!.has_draws(init_vals) || sd(init_vals$draws()[,1])==0) {
+
                 message("Both pathfinder and laplace algorithms failed to find starting values. Doing random inits.")
-                
+
                 init_vals <- lapply(1:nchains,.init_stan,
                                     this_data=this_data)
-                
+
               } else {
+
+                # manually extract init values and check for good inits
+                # return inits as list
+
+                draws_init <- process_init_pathfinder(init_vals,num_procs=nchains)
+
+                # check for very high/low for discrimination parameters
+                # that might lead to overflow/underflow/log(0) errors
+                # on init
+
+                draws_init <- lapply(draws_init, function(td) {
+
+                  for(par in intersect(c("sigma_reg_free","sigma_abs_free"), names(td))) {
+
+                    td[[par]][td[[par]] > 0.9999] <- td[[par]][td[[par]] > 0.9999] - 0.001
+                    td[[par]][td[[par]] < -0.9999] <- td[[par]][td[[par]] < -0.9999] + 0.001
+
+                  }
+
+                  return(td)
+                })
+
+                if(this_data$debug_mode>0) {
+
+                  saveRDS(draws_init, paste0("~/draws_init_",as.numeric(Sys.time()),".rds"))
+
+                }
 
                 init_vals <- draws_init
 
@@ -463,13 +439,33 @@ setMethod('sample_model',signature(object='idealdata'),
               } else if (use_method=="pathfinder") {
                 
               message("Estimating model with Pathfinder for inference (approximation of true posterior).")
-              out_model <- .stan_pathfinder(object@stanmodel_map, data=this_data,
-                              draws=niters,
-                              init=init_vals,
-                              num_paths=nchains,num_threads=ncores,
-                              refresh=this_data$id_refresh,
-                              seed=seed,
-                              ...)
+
+              # Pathfinder can fail to take its first step from the starting
+              # values found above (for example, when a draw puts a variance at
+              # the edge of its bounds), so it tries again from random starting
+              # values before giving up
+              all_inits <- list(init_vals, init_vals_orig)
+
+              for(i in seq_along(all_inits)) {
+
+                out_model <- try(.stan_pathfinder(object@stanmodel_map, data=this_data,
+                                draws=niters,
+                                init=all_inits[[i]],
+                                num_paths=nchains,num_threads=ncores,
+                                refresh=this_data$id_refresh,
+                                seed=seed,
+                                ...))
+
+                if(.has_draws(out_model)) break
+
+                if(i < length(all_inits)) {
+                  message("Pathfinder failed from these starting values; trying again from random starting values.")
+                } else {
+                  stop("Pathfinder failed to estimate the model. Try use_method='laplace' or 'mcmc'.",
+                       call.=FALSE)
+                }
+
+              }
               
               } else if (use_method=="laplace") {
               

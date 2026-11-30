@@ -239,6 +239,18 @@
 
 }
 
+#' Whether a fit has draws
+#'
+#' A failed 'cmdstanr' fit is still returned, and only fails when its draws
+#' are read ("Fitting failed. Unable to retrieve the draws."); a failed 'stanr'
+#' fit is an error, caught as a try-error.
+#' @noRd
+.has_draws <- function(fit) {
+  if(inherits(fit, "try-error")) return(FALSE)
+  draws <- try(fit$draws(), silent=TRUE)
+  !inherits(draws, "try-error") && posterior::ndraws(draws) > 0
+}
+
 #' Names of the variables in a fit
 #'
 #' 'cmdstanr' lists them in the metadata, without reading the draws; 'stanr'

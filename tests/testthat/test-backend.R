@@ -134,3 +134,36 @@ test_that("shinystan objects are built from fits of either backend", {
   expect_message(sso <- .as_shinystan(pf, "L_full"), "no sampler diagnostics")
   expect_equal(sso@n_chain, 1)
 })
+
+test_that("Pathfinder tries random starting values when it fails from those found", {
+  skip_on_cran()
+
+  set.seed(7)
+  sim <- id_sim_gen(num_person = 20, num_items = 10)
+
+  # the first run finds starting values; the second, for inference, fails as it
+  # does when L-BFGS can't take its first step from them
+  real_pathfinder <- .stan_pathfinder
+  inits <- list()
+  local_mocked_bindings(.stan_pathfinder = function(model, data, init = NULL, ...) {
+    inits[[length(inits) + 1]] <<- init
+    if (length(inits) == 2) stop("Optimization failed to start, pathfinder cannot be run.")
+    real_pathfinder(model, data, init = init, ...)
+  })
+
+  msgs <- capture_messages(fit <- suppressWarnings(
+    id_estimate(sim, model_type = 1, use_method = "pathfinder", nchains = 2, seed = 7,
+                fixtype = "prefix", restrict_ind_high = 1, restrict_ind_low = 2)))
+
+  expect_true(any(grepl("trying again from random starting values", msgs)))
+  expect_length(inits, 3)
+  expect_false(identical(inits[[2]], inits[[3]]))
+  expect_gt(posterior::ndraws(fit@stan_samples$draws()), 0)
+
+  # when every run fails, the error says so
+  local_mocked_bindings(.stan_pathfinder = function(...) stop("Optimization failed to start"))
+  expect_error(suppressMessages(suppressWarnings(
+    id_estimate(sim, model_type = 1, use_method = "pathfinder", nchains = 2, seed = 7,
+                fixtype = "prefix", restrict_ind_high = 1, restrict_ind_low = 2))),
+    "Pathfinder failed to estimate the model")
+})

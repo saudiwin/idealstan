@@ -105,6 +105,13 @@
   'shinystan' 2.6.0 or later, for models fitted with either backend, and shows the
   parameters in `pars`. Pathfinder and Laplace fits are shown without sampler
   diagnostics.
+* `id_estimate(use_method = "pathfinder")` sometimes failed ("Fitting failed. Unable
+  to retrieve the draws.") when Pathfinder couldn't start from the starting values
+  found for it. It now tries again from random starting values. When no starting
+  values could be found, `id_estimate()` failed rather than trying the Laplace
+  approximation and then random starting values, and starting values of
+  missing-data discriminations close to -1 or 1 changed the observed
+  discriminations instead.
 * Positive discriminations failed: `discrim_reg_lb = 0` gave non-finite log
   densities, and positive lower and upper bounds (the exponential prior) failed at
   initialization.
