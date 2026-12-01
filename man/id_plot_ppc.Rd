@@ -26,10 +26,8 @@ This function is a wrapper around \code{\link[bayesplot:PPC-discrete]{bayesplot:
 \code{\link[bayesplot:PPC-distributions]{bayesplot::ppc_violin_grouped()}} that plots the posterior predictive distribution
 derived from \code{\link[=id_post_pred]{id_post_pred()}} against the original data. You can also subset the
 posterior predictions over
-legislators/persons or
-bills/item sby specifying the ID of each in the original data as a character vector.
-Only persons or items can be specified,
-not both.
+legislators/persons and
+bills/items by specifying the ID of each in the original data as a character vector.
 
 If you specify a value for \code{group} that is either a person ID or a group ID
 (depending on whether a person or group-level model was fit), then you can see the

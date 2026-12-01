@@ -1,0 +1,149 @@
+## Plot Item Discrimination or Difficulty Parameters {.unnumbered}
+
+
+### Description
+
+This function plots item-level parameters (discrimination or difficulty) from a
+fitted <code>idealstan</code> object. It can display both observed (non-inflated) and
+missing (inflated) item parameters.
+
+
+
+### Usage
+
+<pre><code class='language-R'>id_plot_items(
+  object,
+  param_type = "discrimination",
+  item_type = "both",
+  include = NULL,
+  high_limit = 0.95,
+  low_limit = 0.05,
+  text_size_label = 2,
+  point_size = 1,
+  item_labels = TRUE,
+  order_by = "median",
+  return_data = FALSE,
+  show_true = FALSE,
+  use_chain = NULL,
+  ...
+)
+</code></pre>
+
+
+### Arguments
+
+<table role = "presentation">
+<tr><td style = "white-space: collapse; font-family: monospace; vertical-align: top"><code id="object">object</code></td>
+<td>
+A fitted <code>idealstan</code> object
+</td></tr>
+<tr><td style = "white-space: collapse; font-family: monospace; vertical-align: top"><code id="param_type">param_type</code></td>
+<td>
+Which parameter to plot: <code>"discrimination"</code> (default) or <code>"difficulty"</code>
+</td></tr>
+<tr><td style = "white-space: collapse; font-family: monospace; vertical-align: top"><code id="item_type">item_type</code></td>
+<td>
+Which item parameters to show: <code>"both"</code> (default), <code>"observed"</code>, or <code>"missing"</code>.
+<code>"observed"</code> shows the non-inflated parameters (gamma/beta), <code>"missing"</code> shows the
+inflated/absence parameters (nu/omega).
+</td></tr>
+<tr><td style = "white-space: collapse; font-family: monospace; vertical-align: top"><code id="include">include</code></td>
+<td>
+A character vector of item IDs to include in the plot (all others excluded).
+If NULL (default), all items are shown.
+</td></tr>
+<tr><td style = "white-space: collapse; font-family: monospace; vertical-align: top"><code id="high_limit">high_limit</code></td>
+<td>
+The quantile (number between 0 and 1) for the high end of posterior
+uncertainty to show in plot. Default is 0.95.
+</td></tr>
+<tr><td style = "white-space: collapse; font-family: monospace; vertical-align: top"><code id="low_limit">low_limit</code></td>
+<td>
+The quantile (number between 0 and 1) for the low end of posterior
+uncertainty to show in plot. Default is 0.05.
+</td></tr>
+<tr><td style = "white-space: collapse; font-family: monospace; vertical-align: top"><code id="text_size_label">text_size_label</code></td>
+<td>
+The size of text labels for item names. Default is 2.
+</td></tr>
+<tr><td style = "white-space: collapse; font-family: monospace; vertical-align: top"><code id="point_size">point_size</code></td>
+<td>
+The size of points in the plot. Default is 1.
+</td></tr>
+<tr><td style = "white-space: collapse; font-family: monospace; vertical-align: top"><code id="item_labels">item_labels</code></td>
+<td>
+If <code>TRUE</code> (default), show item name labels on the plot.
+</td></tr>
+<tr><td style = "white-space: collapse; font-family: monospace; vertical-align: top"><code id="order_by">order_by</code></td>
+<td>
+How to order items: <code>"median"</code> (default) orders by posterior median,
+<code>"name"</code> orders alphabetically by item name, <code>"uncertainty"</code> orders by width of
+posterior interval.
+</td></tr>
+<tr><td style = "white-space: collapse; font-family: monospace; vertical-align: top"><code id="return_data">return_data</code></td>
+<td>
+If <code>TRUE</code>, return the data used for plotting along with the plot
+as a list. Default is <code>FALSE</code>.
+</td></tr>
+<tr><td style = "white-space: collapse; font-family: monospace; vertical-align: top"><code id="show_true">show_true</code></td>
+<td>
+If the model was fitted on simulated data, show the true parameter values.
+Default is <code>FALSE</code>.
+</td></tr>
+<tr><td style = "white-space: collapse; font-family: monospace; vertical-align: top"><code id="use_chain">use_chain</code></td>
+<td>
+Which MCMC chains to use. Default is NULL (use all chains).
+</td></tr>
+<tr><td style = "white-space: collapse; font-family: monospace; vertical-align: top"><code id="...">...</code></td>
+<td>
+Other arguments (currently ignored)
+</td></tr>
+</table>
+
+
+### Value
+
+A <code>ggplot2</code> object, or if <code>return_data=TRUE</code>, a list with elements <code>plot</code> and <code>data</code>.
+
+
+
+### Examples
+```{r, warning=FALSE, message=FALSE, eval=TRUE}
+library("idealstan")
+
+
+
+# absences become missing values, and the votes 0 (No) and 1 (Yes)
+senate114$cast_code <- ifelse(senate114$cast_code=="Absent", NA,
+                              as.integer(senate114$cast_code) - 1L)
+
+to_idealstan <-   id_make(score_data = senate114,
+outcome_disc = 'cast_code',
+person_id = 'bioname',
+item_id = 'rollnumber',
+time_id='date')
+
+fitted_model <- id_estimate(to_idealstan,
+model_type = 2,
+use_method = "pathfinder",
+fixtype='vb_partial',
+restrict_ind_high = "BARRASSO, John A.",
+restrict_ind_low = "WARREN, Elizabeth")
+
+# After fitting a model:
+# Plot discrimination parameters for all items
+id_plot_items(fitted_model)
+
+# Plot only difficulty parameters
+id_plot_items(fitted_model, param_type = "difficulty")
+
+# Plot only observed (non-inflated) discrimination
+id_plot_items(fitted_model, item_type = "observed")
+
+# Plot specific items only
+id_plot_items(fitted_model, include = c("224", "368", "391"))
+
+
+
+
+```

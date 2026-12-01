@@ -736,3 +736,39 @@ test_that("id_sim_gen draws discriminations from the same generalized beta as th
   }
   expect_equal(x, y)
 })
+
+test_that("latent-space simulations put persons and items in the same space", {
+  skip_on_cran()
+
+  for (tp in c("random", "AR")) {
+    set.seed(21)
+    sim <- id_sim_gen(num_person = 200, num_items = 40, latent_space = TRUE, inflate = TRUE,
+                      time_points = if (tp == "random") 1 else 4, time_process = tp)
+    # persons (their starting positions) come from the items' generalized beta on (-1, 1)
+    expect_true(all(abs(sim@simul_data$true_person[, 1]) < 1))
+    expect_gt(mean(sim@simul_data$true_person[, 1] > min(sim@simul_data$true_reg_discrim) &
+                     sim@simul_data$true_person[, 1] < max(sim@simul_data$true_reg_discrim)), 0.9)
+  }
+
+  # wider bounds widen the shared space
+  set.seed(22)
+  sim <- id_sim_gen(num_person = 200, num_items = 40, latent_space = TRUE,
+                    discrim_reg_lb = -4, discrim_reg_upb = 4)
+  expect_true(all(abs(sim@simul_data$true_person) < 4))
+  expect_gt(max(abs(sim@simul_data$true_person)), 1)
+})
+
+test_that("latent-space simulations have intercepts with SD 0.5", {
+  skip_on_cran()
+
+  set.seed(23)
+  sim <- id_sim_gen(num_person = 400, num_items = 400, latent_space = TRUE, inflate = TRUE)
+  for (v in c("ls_int", "ls_int_abs", "reg_diff", "absence_diff")) {
+    expect_equal(sd(sim@simul_data[[v]]), 0.5, tolerance = 0.15)
+  }
+
+  # other models keep diff_sd
+  set.seed(23)
+  sim <- id_sim_gen(num_person = 50, num_items = 400, inflate = TRUE)
+  expect_equal(sd(sim@simul_data$reg_diff), 3, tolerance = 0.15)
+})

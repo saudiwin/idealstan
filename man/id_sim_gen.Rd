@@ -27,6 +27,7 @@ id_sim_gen(
   discrim_miss_scale = 2,
   discrim_miss_shape = 2,
   discrim_corr = 0,
+  num_dim = 1,
   diff_sd = 3,
   time_points = 1,
   time_process = "random",
@@ -84,12 +85,21 @@ model parameters.}
 the effect of item missing covariates on absence discrimination parameters (nu).
 Length must match the number of columns in \code{item_miss_cov} matrix.}
 
-\item{model_type}{One of \code{'binary'}, \code{'ordinal_rating'}, \code{'ordinal_grm'}, \code{'poisson'}
+\item{model_type}{One of \code{'binary'}, \code{'ordinal_ratingscale'}, \code{'ordinal_grm'}, \code{'poisson'}
 \code{'normal'}, \code{'lognormal'}, \code{'ordbeta'} or \code{'binomial'}}
 
 \item{latent_space}{Whether to use the latent space formulation of the ideal point model
 \code{FALSE} by default. NOTE: currently, the package only has estimation for a
-binary response with the latent space formulation.}
+binary response with the latent space formulation. The positions of the persons
+(in time-varying models, their starting positions) are then drawn from the same
+generalized Beta distribution as the item positions (\code{discrim_reg_lb},
+\code{discrim_reg_upb}, \code{discrim_reg_scale} and \code{discrim_reg_shape}), so that persons and
+items share a space. A person outside the range of the item positions has an
+ideal point the data can't identify, because the person intercept absorbs its
+distance to the items. The person and item intercepts are drawn from Normal(0, 0.5)
+(instead of using \code{ideal_pts_sd} and \code{diff_sd}): there is no coefficient on the
+distances, so wider intercepts would swamp them and leave little information
+about the positions.}
 
 \item{absence_discrim_sd}{The SD of the discrimination parameters for the inflated model}
 
@@ -126,8 +136,20 @@ Gaussian copula with this correlation, so each keeps its generalized Beta
 distribution. Corresponds to \code{discrim_corr=TRUE} in \code{\link[=id_estimate]{id_estimate()}}. Default is 0
 (independent discriminations).}
 
+\item{num_dim}{The number of dimensions of the ideal points. Default is 1. Each
+extra dimension has its own person ideal points (from the same \code{time_process}) and
+its own observed and missingness discriminations (from the same generalized Beta
+distributions, correlated by \code{discrim_corr}). Person covariates only shift dimension
+\enumerate{
+\item The values for dimensions 2 to \code{num_dim} are stored in \code{true_person_d} (persons x
+time points x \code{num_dim - 1}), \code{true_reg_discrim_d} and \code{true_abs_discrim_d} (items x
+\code{num_dim - 1}) in the \code{simul_data} slot of the result. Corresponds to \code{num_dim} in
+\code{\link[=id_estimate]{id_estimate()}}.
+}}
+
 \item{diff_sd}{The SD of the difficulty parameters (bill/item intercepts)
-for both missing and observed parameters (beta and omega)}
+for both missing and observed parameters (beta and omega). With \code{latent_space=TRUE},
+the item and person intercepts instead have SD 0.5 (see \code{latent_space}).}
 
 \item{time_points}{The number of time points for time-varying legislator/person parameters}
 
@@ -138,7 +160,8 @@ or '\code{splines}' for a spline (see parameters \code{spline_knots} and \code{s
 \item{time_sd}{The standard deviation of the change in ideal points over time (should be low relative to
 \code{ideal_pts_sd})}
 
-\item{ideal_pts_sd}{The SD for the person/person ideal points}
+\item{ideal_pts_sd}{The SD for the person/person ideal points (not used with
+\code{latent_space=TRUE}; see \code{latent_space})}
 
 \item{prior_type}{The statistical distribution that generates the data for
 ideal point parameters (alpha) and difficulty intercepts (beta and omega). Currently only

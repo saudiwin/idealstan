@@ -65,13 +65,24 @@ setGeneric('id_post_pred',signature='object',
 #' number of successes or value for the other models. For models with missing-data 
 #' inflation it is multiplied by the probability that the outcome is observed, and the 
 #' log-likelihood includes the probability of the outcome being observed or missing.
-#' @param output If the model has an unbounded outcome (Poisson, continuous, etc.), then
-#' specify whether to show the `'observed'` data (the default) or the binary 
-#' output `'missing'` showing whether an observation was predicted as missing or not
+#' @param output Which outcomes to predict: `'observed'` (the outcome, predicted for
+#' every observation as if it were observed), `'missing'` (1 if an observation is
+#' predicted to be missing and 0 if not, for models with missing-data inflation) or
+#' `'all'` (the outcome, with the predicted missing values of models with missing-data
+#' inflation coded as in the data, as an extra category; discrete outcomes only).
+#' The default (`NULL`) is `'all'` for binary and ordinal outcomes and `'observed'`
+#' for the other outcomes.
 #' @param covar What kind of covariates to include as part of the prediction -- either
 #' "person" (the default) or "items" if you included predictors for item discriminations.
-#' @param use_cores Number of cores to use for multicore parallel processing with
-#' the base R `parallel` package
+#' @param use_cores Number of cores to use for computing the predictions of the
+#' items in parallel. Defaults to 1 (no parallelization).
+#' The work runs in parallel through the \pkg{future} package: with more than one
+#' core and no plan set, a \code{future::multisession} plan with that many
+#' workers (separate R sessions, which work everywhere, including Windows,
+#' RStudio and Positron). To use another backend, set it with
+#' \code{future::plan()} before calling, for example
+#' \code{future::plan(future::multicore, workers = 4)}; that plan is then used
+#' whatever the number of cores.
 #' @param use_chain ID of MCMC chain to use rather than all chains (the default). 
 #' @param skip_cov Whether to skip adding in hierarchical person-level covariates. Defaults to FALSE.
 #' @param ... Any other arguments passed on to posterior_predict (currently none available)
@@ -92,7 +103,7 @@ setGeneric('id_post_pred',signature='object',
 setMethod('id_post_pred',signature(object='idealstan'),function(object,
                                                                 newdata=NULL,
                                                                 draws=100,
-                                                                output='observed',
+                                                                output=NULL,
                                                                 type='predict',
                                                                 covar="person",
                                                                 sample_scores=NULL,
@@ -135,7 +146,15 @@ setMethod('id_post_pred',signature(object='idealstan'),function(object,
   
 
   n_votes <- new_stan_data$stan_data$N
-  
+
+  if(!is.null(output)) {
+    if(length(output)!=1 || !(output %in% c('observed','missing','all')))
+      stop("output must be one of 'observed', 'missing' or 'all'.")
+    if(output=='all' && type=='predict' &&
+       any(new_stan_data$stan_data$mm %in% c(9,10,11,12,15,16)))
+      stop("output='all' is only available for discrete outcomes. Use 'observed' or 'missing' for continuous outcomes.")
+  }
+
   if(object@use_method %in% c("laplace", "pathfinder")) use_chain <- 1
 
   if(is.null(use_chain)) {
@@ -181,7 +200,7 @@ setMethod('id_post_pred',signature(object='idealstan'),function(object,
       
       # need to get item parameters
       
-      item_subset <- which(levels(new_stan_data$idealdata@score_data@score_matrix$item_id) %in% item_subset)
+      item_subset <- which(levels(new_stan_data$idealdata@score_matrix$item_id) %in% item_subset)
       
     }
   
@@ -235,387 +254,121 @@ setMethod('id_post_pred',signature(object='idealstan'),function(object,
     
   }
   
-  # we can do the initial processing here
-  
-  # loop over posterior iterations
-  if(new_stan_data$stan_data$`T`>1) {
-    
-    if(is.null(use_chain)) {
-      
-      L_tp1 <- object@time_varying
-      
-    } else {
-      
-      L_tp1 <- .get_varying(object, time_id=new_stan_data$stan_data$time,
-                            person_id=new_stan_data$stan_data$ll,
-                            use_chain=use_chain)
-      
-    }
-    
-    
-    
-    # add in person covariates if present
-    
-    if(cov_type=="persons" && !skip_cov) {
-      
-      L_tp1 <- .add_person_cov(L_tp1, object, legis_x, person_points, time_points,
-                               use_chain)
-      
-    }
-    
-  }
+  # linear predictors of the outcome and of missingness for each draw and
+  # observation, summed over the dimensions as in the Stan likelihood
 
-  L_full <- as_draws_array(object@stan_samples$draws('L_full'))[,use_chain,] %>% as_draws_matrix()
-  A_int_free <- as_draws_array(object@stan_samples$draws('A_int_free'))[,use_chain,] %>% as_draws_matrix()
-  B_int_free <- as_draws_array(object@stan_samples$draws('B_int_free'))[,use_chain,] %>% as_draws_matrix()
-  sigma_abs_free <- as_draws_array(object@stan_samples$draws('sigma_abs_free'))[,use_chain,] %>% as_draws_matrix()
-  sigma_reg_free <- as_draws_array(object@stan_samples$draws('sigma_reg_free'))[,use_chain,] %>% as_draws_matrix()
-  
-  # check if we need to update covariates
-  
-  if(cov_type!="none" && object@this_data$`T`==1 && !skip_cov) {
-    
-    L_full <- .add_person_cov(as_draws_array(L_full), object, legis_x, person_points, time_points,
-                              use_chain)
-    
-    L_full <- as_draws_matrix(L_full)
-    
-  }
+  lin <- .post_linear(object, new_stan_data$stan_data, obs=this_sample,
+                      these_draws=these_draws, use_chain=use_chain, skip_cov=skip_cov)
 
   # loop over model IDs
-  
+
   out_prs <- lapply(unique(modelpoints), function(m) {
-    
-    latent_space <- m %in% c(13,14)
-    
-    inflate <- m %in% c(2,4,6,8,10,12,14)
-    
+
     print(paste0("Now on model ",m))
-    
-    # loop over itempoints
-    
-    these_bills <- unique(bill_points)
-    
-    these_bills <- these_bills[these_bills %in% unique(bill_points[modelpoints==m])]
-    
+
+    these_bills <- unique(bill_points[modelpoints==m])
+
     # check if any are in the item subset
-    
+
     if(!is.null(item_subset)) {
-      
-      these_bills <- these_bills[these_bills %in% unique(bill_points[bill_points %in% item_subset])]
-      
+
+      these_bills <- these_bills[these_bills %in% item_subset]
+
     }
-    
+
     if(length(these_bills)>0) {
-      
-      out_items <- parallel::mclapply(these_bills, function(i) {
-        
+
+      lapply(these_bills, function(i) {
+
         this_obs <- which(bill_points==i)
-        
-        if(length(unique(new_stan_data$idealdata@score_matrix$time_id))>1) {
-          
-            if(latent_space) {
-              # use latent-space formulation for likelihood
-              pr_absence_iter <- sapply(this_obs,function(n) {
 
-                this_time <- paste0("L_tp1[",time_points[n],",",person_points[n],"]")
-                
-                t(-sqrt((L_tp1[these_draws,this_time] - A_int_free[these_draws,bill_points[n]])^2))
-              }) %>% plogis()
-            } else {
-              # use IRT formulation for likelihood
-              pr_absence_iter <- sapply(this_obs,function(n) {
-                this_time <- paste0("L_tp1[",time_points[n],",",person_points[n],"]")
-                t(L_tp1[these_draws,this_time]*sigma_abs_free[these_draws,bill_points[n]] - A_int_free[these_draws,bill_points[n]])
-              }) %>% plogis()
-              
-            }
- 
-            if(latent_space) {
-              if(inflate) {
-                pr_vote <- sapply(this_obs,function(n) {
-                  this_time <- paste0("L_tp1[",time_points[n],",",person_points[n],"]")
-                  t(-sqrt((L_tp1[these_draws,this_time] - B_int_free[these_draws,bill_points[n]])^2))
-                }) %>% plogis()
-              } else {
-                # latent space non-inflated formulation is different
-                pr_vote <- sapply(this_obs,function(n) {
-                  this_time <- paste0("L_tp1[",time_points[n],",",person_points[n],"]")
-                  t(sigma_reg_free[these_draws,bill_points[n]] + sigma_abs_free[these_draws,bill_points[n]] -
-                    sqrt((L_tp1[these_draws,this_time] - B_int_free[these_draws,bill_points[n]])^2))
-                }) %>% plogis()
-              }
-              
-            } else {
-              pr_vote <- sapply(this_obs,function(n) {
-                this_time <- paste0("L_tp1[",time_points[n],",",person_points[n],"]")
-                t(L_tp1[these_draws,this_time]*sigma_reg_free[these_draws,bill_points[n]] - B_int_free[these_draws,bill_points[n]])
-              }) %>% plogis()
-            }
-            
-        } else {
-          
-          # non-time varying
-          
-            if(latent_space) {
-              # use latent-space formulation for likelihood
-              pr_absence_iter <- sapply(this_obs,function(n) {
-                t(-sqrt((L_full[these_draws,person_points[n]] - A_int_free[these_draws,bill_points[n]])^2))
-              }) %>% plogis()
-            } else {
-              # use IRT formulation for likelihood
-              pr_absence_iter <- sapply(this_obs,function(n) {
-                t(L_full[these_draws,person_points[n]]*sigma_abs_free[these_draws,bill_points[n]] - A_int_free[these_draws,bill_points[n]])
-              }) %>% plogis()
-              
-            }
+        list(pr_vote=plogis(lin$obs[, this_obs, drop=FALSE]),
+             pr_absence=plogis(lin$abs[, this_obs, drop=FALSE]),
+             model_id=m,
+             item_point=i,
+             this_obs=this_obs)
 
-            if(latent_space) {
-              if(inflate) {
-                pr_vote <- sapply(this_obs,function(n) {
-                  t(-sqrt((L_full[these_draws,person_points[n]] - B_int_free[these_draws,bill_points[n]])^2))
-                }) %>% plogis()
-              } else {
-                # latent space non-inflated formulation is different
-                pr_vote <- sapply(this_obs,function(n) {
-                  t(sigma_reg_free[these_draws,bill_points[n]] + sigma_abs_free[these_draws,bill_points[n]] -
-                    sqrt((L_full[these_draws,person_points[n]] - B_int_free[these_draws,bill_points[n]])^2))
-                }) %>% plogis()
-              }
-              
-            } else {
-              pr_vote <- sapply(this_obs,function(n) {
-                t(L_full[these_draws,person_points[n]]*sigma_reg_free[these_draws,bill_points[n]] - B_int_free[these_draws,bill_points[n]])
-              }) %>% plogis()
-            }
-          
-        }
-        
-        return(list(pr_vote=pr_vote,pr_absence=pr_absence_iter,model_id=m,
-                    item_point=i,
-                    this_obs=this_obs))
-      },mc.cores=use_cores)
-      
-      return(out_items)
-      
-    } 
-      
-    })
-    
+      })
+
+    }
+
+  })
+
    # need to flatten the list one level so it is at the item level, not the model level
 
-    out_mods <- lapply(out_prs, function(m) {
-      
-      this_mid <- m[[1]]$model_id
-      
-      rep_func <- switch(as.character(this_mid),
-             `1`=.binary,
-             `2`=.binary,
-             `3`=.ordinal_ratingscale,
-             `4`=.ordinal_ratingscale,
-             `5`=.ordinal_ratingscale,
-             `6`=.ordinal_ratingscale,
-             #`5`=.ordinal_grm,
-             #`6`=.ordinal_grm,
-             `7`=.poisson,
-             `8`=.poisson,
-             `9`=.normal,
-             `10`=.normal,
-             `11`=.lognormal,
-             `12`=.lognormal,
-             `13`=.binary,
-             `14`=.binary,
-             `15`=.ordbeta,
-             `16`=.ordbeta,
-             `17`=.binomial,
-             `18`=.binomial)
-      
-      over_models_obj <- lapply(m, function(item)  {
-        
+    # gather the inputs of each item here, so that a parallel worker only gets
+    # its own item (see .id_lapply and .predict_item)
+
+    # draws of item-specific parameters, from the same chains and draws as the
+    # other parameters (draws x variables matrix)
+    item_draws <- function(vars) {
+      out <- as_draws_array(object@stan_samples$draws(vars))[,use_chain,] %>% as_draws_matrix()
+      matrix(as.numeric(out[these_draws,]), nrow=length(these_draws))
+    }
+
+    score_ordered_id <- object@score_data@score_matrix$ordered_id
+
+    # IDs of the persons (or groups) and items, to label the predictions
+    new_scores <- new_stan_data$idealdata@score_matrix
+    person_labels <- .id_labels(if(object@use_groups) new_scores$group_id else new_scores$person_id)
+    item_labels <- .id_labels(new_scores$item_id)
+
+    item_inputs <- lapply(out_prs, function(m) {
+
+      lapply(m, function(item) {
+
         this_obs <- item$this_obs
+        mid <- item$model_id
 
-        if(item$model_id %in% c(3,4,5,6)) {
+        item$discrete <- mid %in% c(1,2,3,4,5,6,7,8,13,14,17,18)
+        # by default, binary and ordinal predictions include the missing
+        # category of inflated models, and the other models predict the
+        # observed outcome
+        item$output <- if(!is.null(output)) output else if(mid %in% c(1:6,13,14)) 'all' else 'observed'
+        item$outcome <- if(item$discrete) Y_int[this_obs] else Y_cont[this_obs]
+        item$miss_val <- if(item$discrete) new_stan_data$stan_data$y_int_miss else new_stan_data$stan_data$y_cont_miss
+        item$ordinal_outcomes <- 1:unique(score_ordered_id[this_obs])
+        item$person_labels <- person_labels[person_points[this_obs]]
+        item$item_label <- item_labels[item$item_point]
+        item$person_points <- person_points[this_obs]
+        item$time_points <- time_points[this_obs]
+        item$bill_points <- bill_points[this_obs]
+        item$trials <- if(mid %in% c(3,4,5,6)) NULL else trials[this_obs]
+        item$cuts <- if(mid %in% c(3,4,5,6)) unique(ordered_id[this_obs]) else NA
 
-             cuts <- unique(ordered_id[this_obs])
-
-             outcome <- Y_int[this_obs]
-
-             miss_val <- new_stan_data$stan_data$y_int_miss
-             
-             
-
-           if(item$model_id %in% c(3,4)) {
-             cutpoints <- as_draws_array(object@stan_samples$draws(paste0('steps_votes',cuts)))[,use_chain,] %>% as_draws_matrix()
-             cutpoints <- cutpoints[these_draws,]
-           } else if(item$model_id %in% c(5,6)) {
-             cutpoints <- as_draws_array(object@stan_samples$draws(paste0('steps_votes_grm',cuts,
-                                                           '[',item$item_point,
-                                                           ",",1:(cuts-1),"]")))[,use_chain,] %>% as_draws_matrix()
-             cutpoints <- cutpoints[these_draws,]
-           } 
-             
-             item_points <- bill_points[this_obs]
-             
-             out_predict <- rep_func(pr_absence=item$pr_absence,
-                                     pr_vote=item$pr_vote,
-                                     N=length(person_points[this_obs]),
-                                     ordinal_outcomes=1:unique(object@score_data@score_matrix$ordered_id[this_obs]),
-                                     pred_outcome=pred_outcome,
-                                     inflate=item$model_id %in% c(2,4,6,8,10,12,14,16,18),
-                                     latent_space=item$model_id %in% c(13,14),
-                                     time_points=time_points[this_obs],
-                                     item_points=bill_points[this_obs],
-                                     max_val=max_val,
-                                     outcome=outcome,
-                                     miss_val=miss_val,
-                                     person_points=person_points[this_obs],
-                                     sigma_sd=as_draws_matrix(object@stan_samples$draws('extra_sd'))[these_draws,],
-                                     cutpoints=cutpoints,
-                                     type=type,
-                                     output=output)
-             
-             # set attributes to pass along sample info
-             #attr(out_predict,'chain_order') <- attr(L_tp1,'chain_order')[these_draws]
-             attr(out_predict,'this_sample') <- this_sample
-              
-             attr(out_predict,"data") <- list(person_id=person_points[this_obs],
-                                                group_id=person_points[this_obs],
-                                                item_id=bill_points[this_obs],
-                                                time_id=time_points[this_obs],
-                                                outcome=Y_int[this_obs],
-                                              miss_val=miss_val)
-
-             attr(out_predict,'model') <- item$model_id
-             attr(out_predict,'item') <- item$item_point
-             attr(out_predict,"order_id") <- cuts
-             attr(out_predict,'this_obs') <- this_obs
-             attr(out_predict,"output_type") <- "discrete"
-             
-             
-             if(type=='predict') {
-               class(out_predict) <- c('matrix','ppd')
-             } else if(type=='log_lik') {
-               class(out_predict) <- c('matrix','log_lik')
-             } else if(type=="epred") {
-               
-               class(out_predict) <- c('matrix','ppd')
-               
-             }
-         
-      } else {
-        
-        if(item$model_id %in% c(1,2,7,8,13,14,17,18)) {
-          outcome <- Y_int[this_obs]
-          miss_val <- new_stan_data$stan_data$y_int_miss
-        } else {
-          outcome <- Y_cont[this_obs]
-          miss_val <- new_stan_data$stan_data$y_cont_miss
-        }
-        
-        # draws of item-specific parameters, from the same chains and draws
-        # as the other parameters (draws x variables matrix)
-        item_draws <- function(vars) {
-          out <- as_draws_array(object@stan_samples$draws(vars))[,use_chain,] %>% as_draws_matrix()
-          matrix(as.numeric(out[these_draws,]), nrow=length(these_draws))
-        }
-
-        if(item$model_id %in% c(15,16)) {
-
+        if(mid %in% c(3,4)) {
+          cutpoints <- as_draws_array(object@stan_samples$draws(paste0('steps_votes',item$cuts)))[,use_chain,] %>% as_draws_matrix()
+          item$cutpoints <- cutpoints[these_draws,]
+        } else if(mid %in% c(5,6)) {
+          cutpoints <- as_draws_array(object@stan_samples$draws(paste0('steps_votes_grm',item$cuts,
+                                                                       '[',item$item_point,
+                                                                       ",",1:(item$cuts-1),"]")))[,use_chain,] %>% as_draws_matrix()
+          item$cutpoints <- cutpoints[these_draws,]
+        } else if(mid %in% c(15,16)) {
           # each ordered beta item has its own cutpoints and phi
           this_ordbeta <- new_stan_data$stan_data$ordbeta_id[item$item_point]
-          cutpoints <- item_draws(paste0("ordbeta_cut[",this_ordbeta,",",1:2,"]"))
-          phi <- item_draws(paste0("phi[",this_ordbeta,"]"))[,1]
-
-        } else {
-
-          cutpoints <- NULL
-          phi <- NULL
-
-        }
-
-        if(item$model_id %in% c(9,10,11,12)) {
-
+          item$cutpoints <- item_draws(paste0("ordbeta_cut[",this_ordbeta,",",1:2,"]"))
+          item$phi <- item_draws(paste0("phi[",this_ordbeta,"]"))[,1]
+        } else if(mid %in% c(9,10,11,12)) {
           # each normal/log-normal item has its own residual SD
           this_sigma <- new_stan_data$stan_data$type_het_var[item$item_point]
-          sigma_sd <- item_draws(paste0("extra_sd[",this_sigma,"]"))[,1]
-
-        } else {
-
-          sigma_sd <- NULL
-
+          item$sigma_sd <- item_draws(paste0("extra_sd[",this_sigma,"]"))[,1]
         }
 
-      out_predict <- rep_func(pr_absence=item$pr_absence,
-                              pr_vote=item$pr_vote,
-                              N=length(person_points[this_obs]),
-                              ordinal_outcomes=1:unique(object@score_data@score_matrix$ordered_id[this_obs]),
-                              pred_outcome=pred_outcome,
-                              inflate=item$model_id %in% c(2,4,6,8,10,12,14,16,18),
-                              latent_space=item$model_id %in% c(13,14),
-                              time_points=time_points[this_obs],
-                              item_points=bill_points[this_obs],
-                              max_val=max_val,
-                              outcome=outcome,
-                              miss_val=miss_val,
-                              trials=trials[this_obs],
-                              person_points=person_points[this_obs],
-                              sigma_sd=sigma_sd,
-                              phi=phi,
-                              cutpoints=cutpoints,
-                              type=type,
-                              output=output)
-      
-      # set attributes to pass along sample info
-      #attr(out_predict,'chain_order') <- attr(L_tp1,'chain_order')[these_draws]
-      attr(out_predict,'this_sample') <- this_sample
-      
-      if(length(Y_int)>1) {
-        attr(out_predict,"data") <- list(person_id=person_points[this_obs],
-                                         group_id=person_points[this_obs],
-                                         item_id=bill_points[this_obs],
-                                         time_id=time_points[this_obs],
-                                         miss_val=miss_val,
-                                         outcome=outcome)
-      } else {
-        attr(out_predict,"data") <- list(person_id=person_points[this_obs],
-                                         group_id=person_points[this_obs],
-                                         item_id=bill_points[this_obs],
-                                         time_id=time_points[this_obs],
-                                         miss_val=miss_val,
-                                         outcome=outcome)
-      }
-      
-      attr(out_predict,'model') <- item$model_id
-      attr(out_predict,"order_id") <- NA
-      attr(out_predict,'item') <- item$item_point
-      attr(out_predict,'this_obs') <- this_obs
-      
-      if(item$model_id %in% c(1,2,3,4,5,6,7,8,13,14,17,18)) {
-        attr(out_predict,"output_type") <- "discrete"
-      } else {
-        attr(out_predict,"output_type") <- "continuous"
-      }
-      
-      if(type %in% c('predict',"epred")) {
-        class(out_predict) <- c('matrix','ppd')
-      } else if(type=='log_lik') {
-        class(out_predict) <- c('matrix','log_lik')
-      }
-      
-      }
-      
-        # end item loop
-      
-      return(out_predict)
-        
+        item
+
       })
-      
-      # end items for this model type
-      
-      return(over_models_obj)
-      
-  })
-    
+
+    })
+
+    preds <- .id_lapply(unlist(item_inputs, recursive=FALSE), .predict_item,
+                        pred_outcome=pred_outcome, type=type,
+                        output=output, this_sample=this_sample, cores=use_cores)
+
+    # back into a list of models, each a list of items
+    out_mods <- unname(split(preds, factor(rep(seq_along(item_inputs), lengths(item_inputs)),
+                                           levels=seq_along(item_inputs))))
+
     # add model ID
     
     out_mods <- lapply(1:length(out_mods), function(m) {
@@ -664,10 +417,8 @@ setMethod('id_post_pred',signature(object='idealstan'),function(object,
 #' [bayesplot::ppc_violin_grouped()] that plots the posterior predictive distribution
 #' derived from [id_post_pred()] against the original data. You can also subset the 
 #' posterior predictions over
-#' legislators/persons or
-#' bills/item sby specifying the ID of each in the original data as a character vector. 
-#' Only persons or items can be specified,
-#' not both.
+#' legislators/persons and
+#' bills/items by specifying the ID of each in the original data as a character vector. 
 #' 
 #' If you specify a value for `group` that is either a person ID or a group ID 
 #' (depending on whether a person or group-level model was fit), then you can see the 
@@ -708,10 +459,8 @@ setGeneric('id_plot_ppc',signature='object',
 #' distributions between items, such as continuous and dichotomous values. 
 #' You can also subset the 
 #' posterior predictions over
-#' legislators/persons or
-#' bills/item sby specifying the ID of each in the original data as a character vector. 
-#' Only persons or items can be specified,
-#' not both.
+#' legislators/persons and
+#' bills/items by specifying the ID of each in the original data as a character vector. 
 #' 
 #' If you specify a value for `group` that is either a person ID or a group ID 
 #' (depending on whether a person or group-level model was fit), then you can see the 
@@ -723,7 +472,8 @@ setGeneric('id_plot_ppc',signature='object',
 #' @param ppc_pred The output of the [id_post_pred()] function on a fitted idealstan object
 #' @param combine_item Whether to combine all items together (TRUE) or create one plot for each item (FALSE)
 #' @param group A character vector of the person or group IDs 
-#' over which to subset the predictive distribution
+#' over which to subset the predictive distribution. Each person or group gets
+#' its own panel.
 #' @param type Whether to plot "continuous" or "discrete" responses 
 #' @param prompt_plot Whether to expect a user prompt for each plot if multiple plots 
 #' are produced (defaults to TRUE)
@@ -736,9 +486,12 @@ setGeneric('id_plot_ppc',signature='object',
 #' you have different item distributions,
 #' then you need to specify the item type number to plot (see function documentation in
 #' [id_estimate()]).
-#' @param observed_only If the outcome is discrete and has missing data inflation, 
-#' set to TRUE to only see the observed responses in the plot or FALSE to see all of the
-#' responses (missing data category will be the largest).
+#' @param observed_only If the outcome is discrete and has missing data inflation,
+#' the default predictions of [id_post_pred()] (`output='all'`) show the missing
+#' values as their own category (often the largest). To see only the observed
+#' responses, make the predictions with `id_post_pred(..., output='observed')`:
+#' `observed_only=TRUE` then makes sure that they are, and gives an error for
+#' predictions that include the missing category.
 #' @param ... Other arguments passed on to [bayesplot::ppc_bars()]
 #' @examples
 #' \donttest{
@@ -751,7 +504,8 @@ setGeneric('id_plot_ppc',signature='object',
 #' id_plot_ppc(est, ppc_pred=ppc, combine_item=FALSE, prompt_plot=FALSE)
 #' }
 #' @return A \code{ggplot2} object (from the \code{bayesplot} package) comparing observed and
-#'   posterior-predicted outcome distributions.
+#'   posterior-predicted outcome distributions. If \code{combine_item=FALSE}, the plots
+#'   are printed one at a time and a list of them, one per item, is returned invisibly.
 #' @export
 setMethod('id_plot_ppc',signature(object='idealstan'),function(object,
                                                                   ppc_pred=NULL,
@@ -763,321 +517,198 @@ setMethod('id_plot_ppc',signature(object='idealstan'),function(object,
                                                                prompt_plot=TRUE,
                                                                observed_only=FALSE,
                                                                ...) {
-  
+
   if(is.null(ppc_pred)) {
     stop("Please first use the function id_post_pred and pass the result to the ppc_pred argument to use this function.")
   }
-  
-  # subset by item
-  
-  if(!is.null(item)) {
-    
-    all_items <- levels(object@score_data@score_matrix$item_id)
-    
-    item <- which(all_items %in% as.character(item))
-    if(length(item)==0) stop("You specified an item for subsetting that is not in the data used to fit the model.")
-    ppc_pred <- ppc_pred[item]
-    
-  }
-  
-  if(combine_item) {
-    
-    # combine into one plot
-    
-        models <- sapply(ppc_pred, function(x) attr(x, "model"))
-        output_types <- sapply(ppc_pred, function(x) attr(x, "output_type"))
-        
-        if(length(unique(output_types))>1 && is.null(type)) stop("Please specify type if there are both discrete and continuous items.")
-        if(length(unique(models))>1 && is.null(which_mod)) stop("Please specify item model type if there is more than one type of item distribution.")
-        
-        if(!is.null(which_mod) && (length(which_mod)>1 || !(which_mod %in% models))) {
-          
-          stop("Please specify only one model ID for the which_mod parameter that is in the models/item types in the idealstan object.")
-        } else {
-          
-          if(length(unique(models))>1)
-              stop("Please specify a model type to use (item type) as there are multiple models/outcomes in the idealstan object.")
-          
-          which_mod <- unique(models)
-          
-        }
-        
-        print(paste0("Predicting outcomes for model ID ",which_mod,"."))
-        
-        ppc_pred <- ppc_pred[[which(models==as.numeric(which_mod))]]
-        
-        if(!is.null(type)) {
-          
-          ppc_pred <- ppc_pred[which(output_types==as.character(type))]
-          
-          if(length(ppc_pred)==0) stop('Please specify a type of output that is either "continuous" or "discrete".')
-          
-        } else {
-          
-          type <- unique(output_types)
-          
-        }
-        
-        # only one type of output is possible
-        outputs <- unique(sapply(ppc_pred, function(x) attr(x, "output")))
-        
-        samples <- lapply(ppc_pred, function(x) attr(x, "this_sample"))
-        datas <- lapply(ppc_pred, function(x) attr(x, "data"))
-        
-        # combine datas/samples
-        
-        this_sample <- unlist(samples)
-        all_data <- bind_rows(datas)
-        
-        # reshape if necessary
-        
-        # if(dim(ppc_pred[[1]])[2]==length(unique(all_data$person_id))) {
-        #   
-          this_plot <- do.call(cbind, ppc_pred)
-          
-        # } else {
-        #   
-        #   this_plot <- t(do.call(rbind, ppc_pred))
-        #   
-        # }
 
-        mod <- which_mod
-        group_id <- all_data$group_id
-        person_points <- all_data$person_id
-        bill_points <- all_data$item_id
-        time_points <- all_data$time_id
-        
-        # get missing values 
-        
-        miss_val <- unique(all_data$miss_val)
-        
-        y <- all_data$outcome
-        
-        # create grouping variable
-        if(!is.null(group)) {
-          if(object@use_groups) {
-            group_var <- group_id
-          } else {
-            group_var <- person_points
-          }
-          grouped <- TRUE
-        } else {
-          grouped <- FALSE
-        }
-        
-        if(outputs=='all' && !observed_only) {
-          y <- as.numeric(y)
-          if(grouped) {
-            
-            out_plot <- bayesplot::ppc_bars_grouped(y=y,yrep=this_plot,
-                                                    group=group_var,...)
-            
-          } else {
-            out_plot <- bayesplot::ppc_bars(y=y,yrep=this_plot,...)
-            
-            
-          }
-          
-        } else if(observed_only || outputs=='observed') {
-          
-          # only show observed data for yrep
-          
-          if(!is.null(miss_val)) {
-            
-            to_remove <- y!=miss_val
-            
-            y <- y[to_remove]
-            
-            if(!is.null(group)) {
-              group_var <- group_var[to_remove]
-            }
-            
-            this_plot <- this_plot[,to_remove]
-            
-          }
-          
-          
-          
-          if(type=='continuous') {
-            
-            #unbounded observed outcomes (i.e., continuous)
-            if(grouped) {
-              out_plot <- bayesplot::ppc_violin_grouped(y=y,yrep=this_plot,
-                                                        group=group_var,
-                                                        ...)
-            } else {
-              out_plot <- bayesplot::ppc_dens_overlay(y=y,yrep=this_plot,...)
-            }
-            
-          } else if(type=='discrete') {
-            
-            if(grouped) {
-              
-              out_plot <- bayesplot::ppc_bars_grouped(y=y,yrep=this_plot,
-                                                      group=group_var,...)
-              
-            } else {
-              out_plot <- bayesplot::ppc_bars(y=y,yrep=this_plot,...)
-            }
-          }
-          
-          
-        } else if(outputs=='missing') {
-          
-          
-            y <- as.numeric(y==miss_val)
-            
-            # subtract away the minimum as the prediction is always at 0
-            
-            y <- y - min(y, na.rm=TRUE)
-          
-          if(grouped) {
-            
-            out_plot <- bayesplot::ppc_bars_grouped(y=y,yrep=this_plot,
-                                                    group=group_var,...)
-            
-          } else {
-            
-            out_plot <- bayesplot::ppc_bars(y=y,yrep=this_plot,...)
-            
-          }
-        }
-        
-        # start over with new posterior prediction object
-        
-        return(out_plot)
-        
-        # END COMBINED ITEM
-        
-      } else {
-        
-        # BEGIN DISAGGREGATED ITEM PLOT
-        
-        # likely ordered models that have multiple components
-        
-        lapply(ppc_pred, function(p) {
-          
-          # loop over items
-          
-          lapply(p, function(psub) {
-            
-            all_data <- attr(psub,"data")
-            mod <- attr(psub,"model")
-            group_id <- all_data$group_id
-            person_points <- all_data$person_id
-            bill_points <- all_data$item_id
-            time_points <- all_data$time_id
-            miss_val <- unique(all_data$miss_val)
-            
-            # reshape if necessary
-            
-            if(dim(psub)[2]!=length(unique(all_data$person_id))) {
-              
-              psub <- t(psub)
-              
-            }
-            
-            y <- all_data$outcome
-            
-            # only one model, create a standard plot
-            
-            this_sample <- attr(psub,'this_sample')
-            
-            # create grouping variable
-            if(!is.null(group)) {
-              if(object@use_groups) {
-                group_var <- group_id
-              } else {
-                group_var <- person_points
-              }
-              grouped <- TRUE
-            } else {
-              grouped <- FALSE
-            }
-            
-            if(attr(psub,'output')=='all') {
-              y <- as.numeric(y)
-              if(grouped) {
-                
-                out_plot <- bayesplot::ppc_bars_grouped(y=as.numeric(factor(y)),yrep=psub,
-                                                        group=group_var,...)
-                
-              } else {
-                out_plot <- bayesplot::ppc_bars(y=as.numeric(factor(y)),yrep=psub,...)
-                
-                
-              }
-            } else if(attr(psub,'output')=='observed' && attr(psub,'output_type')!='continuous') {
-              # only show observed data for yrep
-              
-              to_remove <- y==miss_val
-              
-              y <- y[to_remove]
-              if(!is.null(group)) {
-                group_var <- group_var[to_remove]
-              }
-              y <- as.numeric(y)
-              
-              save_att <- attributes(p)
-              save_att$dim <- NULL
-              psub <- psub[,to_remove]
-              save_att$dim <- dim(psub)
-              attributes(psub) <- save_att
-              
-                if(grouped) {
-                  
-                  out_plot <- bayesplot::ppc_bars_grouped(y=y,yrep=psub,
-                                                          group=group_var,...)
-                  
-                } else {
-                  out_plot <- bayesplot::ppc_bars(y=y,yrep=psub,...)
-                }
-              
-            } else if(attr(psub,'output')=='observed') {
-              
-              y <- as.numeric(y)
-              
-              #unbounded observed outcomes (i.e., continuous)
-              if(grouped) {
-                out_plot <- bayesplot::ppc_violin_grouped(y=y,yrep=psub,
-                                                          group=group_var,
-                                                          ...)
-              } else {
-                out_plot <- bayesplot::ppc_dens_overlay(y=y,yrep=psub,...)
-              }
-              
-            } else if(attr(psub,'output')=='missing') {
-              
-              y <- as.numeric(y==miss_val)
-              
-              if(grouped) {
-                
-                out_plot <- bayesplot::ppc_bars_grouped(y=y,yrep=psub,
-                                                        group=group_var,...)
-                
-              } else {
-                
-                out_plot <- bayesplot::ppc_bars(y=y,yrep=psub,...)
-                
-              }
-            }
-            
-            out_plot <- out_plot + ggtitle(paste0("Item ",unique(all_data$item_id)))
-            
-            print(out_plot)
-            
-            if(prompt_plot) invisible(readline(prompt="Press [enter] to see next plot: "))
-            
-            
-          })
-        
-          
-        })
-        
-      }
-    
-    
+  if(inherits(ppc_pred, "log_lik")) {
+    stop("ppc_pred must be posterior predictions from id_post_pred with type='predict', not log-likelihoods.")
+  }
+
+  # one draws x observations matrix per item
+  preds <- unlist(ppc_pred, recursive=FALSE)
+
+  if(any(sapply(preds, function(p) !identical(attr(p, "type"), NULL) && attr(p, "type") != "predict"))) {
+    stop("ppc_pred must be posterior predictions from id_post_pred with type='predict', not expected values.")
+  }
+
+  # the observed outcomes and the predictions of each item, labelled with the
+  # IDs of the persons (or groups) and the item. Predictions made with
+  # earlier versions of idealstan only have the indices of persons and items.
+  score_matrix <- object@score_data@score_matrix
+  person_levels <- .id_labels(if(object@use_groups) score_matrix$group_id else score_matrix$person_id)
+
+  pieces <- lapply(preds, function(p) {
+    dat <- attr(p, "data")
+    list(yrep=matrix(as.numeric(p), nrow=nrow(p)),
+         y=as.numeric(dat$outcome),
+         person=if(is.null(dat$person_label)) person_levels[dat$person_id] else dat$person_label,
+         item=if(is.null(dat$item_label)) .id_labels(score_matrix$item_id)[attr(p, "item")] else dat$item_label,
+         miss_val=unique(dat$miss_val),
+         output=attr(p, "output"),
+         output_type=attr(p, "output_type"),
+         model=attr(p, "model"))
+  })
+
+  # subset by item
+
+  if(!is.null(item)) {
+
+    pieces <- pieces[sapply(pieces, `[[`, "item") %in% as.character(item)]
+    if(length(pieces)==0) stop("You specified an item for subsetting that is not in the data used to fit the model.")
+
+  }
+
+  # subset by person or group
+
+  if(!is.null(group)) {
+
+    pieces <- lapply(pieces, function(x) {
+      keep <- x$person %in% as.character(group)
+      x$yrep <- x$yrep[, keep, drop=FALSE]
+      x$y <- x$y[keep]
+      x$person <- x$person[keep]
+      x
+    })
+    pieces <- pieces[sapply(pieces, function(x) length(x$y) > 0)]
+    if(length(pieces)==0) stop("None of the person or group IDs in group are in the predictions.")
+
+  }
+
+  if(combine_item) {
+
+    # combine all the items of one model type into one plot
+
+    models <- sapply(pieces, `[[`, "model")
+
+    if(is.null(which_mod)) {
+
+      if(length(unique(models))>1)
+        stop("Please specify a model type (item type) to plot with which_mod, as there are multiple models/outcomes in the predictions.")
+
+      which_mod <- unique(models)
+
+    } else if(length(which_mod)>1 || !(which_mod %in% models)) {
+
+      stop("Please specify only one model ID for the which_mod parameter that is in the models/item types in the idealstan object.")
+
+    }
+
+    pieces <- pieces[models==as.numeric(which_mod)]
+
+    if(!is.null(type)) {
+
+      pieces <- pieces[sapply(pieces, `[[`, "output_type")==as.character(type)]
+      if(length(pieces)==0) stop('Please specify a type of output that is either "continuous" or "discrete".')
+
+    }
+
+    message("Predicting outcomes for model ID ", which_mod, ".")
+
+    combined <- list(yrep=do.call(cbind, lapply(pieces, `[[`, "yrep")),
+                     y=unlist(lapply(pieces, `[[`, "y")),
+                     person=unlist(lapply(pieces, `[[`, "person")),
+                     miss_val=pieces[[1]]$miss_val,
+                     output=pieces[[1]]$output,
+                     output_type=pieces[[1]]$output_type,
+                     model=pieces[[1]]$model)
+
+    return(.ppc_plot(combined, grouped=!is.null(group), observed_only=observed_only, ...))
+
+  } else {
+
+    # one plot for each item
+
+    out_plots <- lapply(pieces, function(x) {
+
+      out_plot <- .ppc_plot(x, grouped=!is.null(group), observed_only=observed_only, ...) +
+        ggtitle(paste0("Item ", x$item))
+
+      print(out_plot)
+
+      if(prompt_plot) invisible(readline(prompt="Press [enter] to see next plot: "))
+
+      out_plot
+
+    })
+
+    names(out_plots) <- sapply(pieces, `[[`, "item")
+
+    invisible(out_plots)
+
+  }
+
 })
+
+#' IDs of persons, groups or items, by their index in the Stan data
+#'
+#' The index is the factor level, or for integer IDs (such as the group IDs made
+#' by `id_make`), the ID itself.
+#' @noRd
+.id_labels <- function(ids) {
+  if(is.factor(ids)) levels(ids) else as.character(seq_len(max(as.numeric(ids))))
+}
+
+#' Plot the observed outcomes of some items against their posterior predictions
+#'
+#' `x` holds the predictions (`yrep`, draws x observations), the outcomes `y` as
+#' passed to Stan, the person IDs, the code of missing outcomes and the
+#' `output` of the predictions (see `id_post_pred`).
+#' @noRd
+.ppc_plot <- function(x, grouped=FALSE, observed_only=FALSE, ...) {
+
+  inflate <- x$model %in% c(2,4,6,8,10,12,14,16,18)
+  is_miss <- .miss_rows(x$y, x$miss_val, inflate)
+
+  if(x$output=='all') {
+
+    # outcomes and missing values together: missing values have their own
+    # category, coded as in the data
+    if(observed_only && inflate) {
+      stop("observed_only=TRUE needs predictions of the observed outcomes only. Make them with id_post_pred(..., output='observed').")
+    }
+    keep <- rep(TRUE, length(x$y))
+    discrete <- TRUE
+
+  } else if(x$output=='observed') {
+
+    # predictions of the outcome, compared with the outcomes that were observed
+    keep <- !is_miss
+    discrete <- x$output_type=='discrete'
+
+  } else {
+
+    # whether each outcome is missing
+    x$y <- as.numeric(is_miss)
+    keep <- rep(TRUE, length(x$y))
+    discrete <- TRUE
+
+  }
+
+  y <- x$y[keep]
+  yrep <- x$yrep[, keep, drop=FALSE]
+  group_var <- x$person[keep]
+
+  if(discrete) {
+
+    if(grouped) {
+      bayesplot::ppc_bars_grouped(y=y, yrep=yrep, group=group_var, ...)
+    } else {
+      bayesplot::ppc_bars(y=y, yrep=yrep, ...)
+    }
+
+  } else {
+
+    if(grouped) {
+      bayesplot::ppc_violin_grouped(y=y, yrep=yrep, group=group_var, ...)
+    } else {
+      bayesplot::ppc_dens_overlay(y=y, yrep=yrep, ...)
+    }
+
+  }
+
+}
 
 
 #' Helper Function for `loo` calculation
@@ -1105,4 +736,83 @@ setMethod('id_plot_ppc',signature(object='idealstan'),function(object,
 #' @export
 derive_chain <- function(ll_matrix=NULL) {
   attr(ll_matrix,'chain_order')
+}
+
+#' Linear predictors of the outcome and of missingness for posterior draws
+#'
+#' Matches the Stan likelihood: for IRT models the sum over dimensions of
+#' (discrimination + item covariate effect) x (ideal point + person covariate
+#' effect), minus the item intercept; for latent-space models (13 and 14) the
+#' person intercept plus the item intercept minus the distance between the person
+#' and the item across the dimensions.
+#'
+#' @param stan_data Stan data for the observations to predict.
+#' @param obs Indices of the observations in `stan_data`.
+#' @param these_draws Rows of the (chain-subset) draws to use.
+#' @param skip_cov Whether to leave out the person covariates.
+#' @return A list with draws x observations matrices `obs` (outcome) and `abs`
+#'   (missingness), on the logit scale.
+#' @noRd
+.post_linear <- function(object, stan_data, obs, these_draws, use_chain, skip_cov=FALSE) {
+
+  p <- stan_data$ll[obs]
+  b <- stan_data$bb[obs]
+  tt <- stan_data$time[obs]
+  ls <- stan_data$mm[obs] %in% c(13, 14)
+  n_obs <- length(obs)
+
+  # draws x columns matrix of one dimension's parameter, columns named as in dimension 1
+  get <- function(v, d=1) {
+    unclass(as_draws_matrix(.dim_draws(object, v, d, use_chain=use_chain)))[these_draws, , drop=FALSE]
+  }
+
+  # covariate effects on the observations: draws x observations
+  cov_effect <- function(X, v, d) {
+    if(is.null(X) || NCOL(X) == 0) return(0)
+    t(as.matrix(X)[obs, , drop=FALSE] %*% t(get(v, d)))
+  }
+
+  B_int <- get("B_int_free")[, paste0("B_int_free[", b, "]"), drop=FALSE]
+  A_int <- get("A_int_free")[, paste0("A_int_free[", b, "]"), drop=FALSE]
+
+  lin_obs <- -B_int
+  lin_abs <- -A_int
+  dist_obs <- dist_abs <- matrix(0, length(these_draws), n_obs)
+
+  for(d in seq_len(.num_dim(object))) {
+
+    if(stan_data$`T` > 1) {
+      L <- if(d == 1) {
+        .get_varying(object, time_id=stan_data$time, person_id=stan_data$ll, use_chain=use_chain)
+      } else {
+        .get_varying(object, use_chain=use_chain, dim=d)
+      }
+      ideal <- unclass(L)[these_draws, paste0("L_tp1[", tt, ",", p, "]"), drop=FALSE]
+    } else {
+      ideal <- get("L_full", d)[, paste0("L_full[", p, "]"), drop=FALSE]
+    }
+
+    if(!skip_cov) ideal <- ideal + cov_effect(stan_data$legis_pred, "legis_x", d)
+
+    reg <- get("sigma_reg_free", d)[, paste0("sigma_reg_free[", b, "]"), drop=FALSE] +
+      cov_effect(stan_data$srx_pred, "sigma_reg_x", d)
+    abs_d <- get("sigma_abs_free", d)[, paste0("sigma_abs_free[", b, "]"), drop=FALSE] +
+      cov_effect(stan_data$sax_pred, "sigma_abs_x", d)
+
+    lin_obs[, !ls] <- lin_obs[, !ls] + reg[, !ls] * ideal[, !ls]
+    lin_abs[, !ls] <- lin_abs[, !ls] + abs_d[, !ls] * ideal[, !ls]
+    dist_obs[, ls] <- dist_obs[, ls] + (ideal[, ls] - reg[, ls])^2
+    dist_abs[, ls] <- dist_abs[, ls] + (ideal[, ls] - abs_d[, ls])^2
+
+  }
+
+  if(any(ls)) {
+    ls_int <- get("ls_int")[, paste0("ls_int[", p[ls], "]"), drop=FALSE]
+    ls_int_abs <- get("ls_int_abs")[, paste0("ls_int_abs[", p[ls], "]"), drop=FALSE]
+    lin_obs[, ls] <- ls_int + B_int[, ls] - sqrt(dist_obs[, ls])
+    lin_abs[, ls] <- ls_int_abs + A_int[, ls] - sqrt(dist_abs[, ls])
+  }
+
+  list(obs=lin_obs, abs=lin_abs)
+
 }

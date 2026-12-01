@@ -1,0 +1,329 @@
+---
+title: "Recovering ideal points with idealstan's latent-space models"
+subtitle: "Why model types 13 and 14 recover ideal points poorly, and proposed fixes"
+date: 2026-11-27
+format:
+  html:
+    toc: true
+    embed-resources: true
+---
+
+## Summary
+
+The latent-space models (model types 13 and 14) recover simulated ideal points poorly: correlations of around 0.25 with the true values for idealstan's own simulated data. A standalone Stan version of model 13 gives the same results, so the model is coded correctly. Two separate problems cause the poor recovery.
+
+1. **The item positions don't span the persons.** For a person outside the range of the item positions, the person intercept absorbs the distance, and only the person's side of the items is identified. idealstan's simulator, and its default prior on the item positions, keeps the items on (-1, 1) while the persons have a standard deviation of 3.
+2. **The posterior has a folded local mode.** Groups of persons and items can be mirrored around a point between them. In the example below, half of the chains started from random values end up in this mode. idealstan's starting values, from a single pathfinder path, land in it as well, so all chains agree on the wrong answer.
+
+With the item positions spread like the persons, a prior that allows that, and chains in the main mode, the ideal points are recovered with a correlation of 0.91.
+
+Two later findings:
+
+- **idealstan rounded pin values to integers.** Pins at ±0.95 became 0 and 0, so idealstan's fits on a space of (-1, 1) weren't oriented at all. This is fixed locally; see [A bug in the pins](#a-bug-in-the-pins).
+- **The folded mode is a reflection of every person and item except the pinned ones.** Only the pinned persons' own votes count against it, so two pins hold it off only weakly. About 16 pins spread across the space keep every chain in the main mode; see [How many pins?](#how-many-pins).
+
+The proposed fixes are below. In order of importance:
+
+- Simulate the item positions from the persons' distribution.
+- Give the item positions a prior as wide as the persons'.
+- Choose starting values that avoid the folded mode, or pin more persons or items.
+
+## The model
+
+Model type 13 is
+
+$$
+\operatorname{logit} \Pr(y_{ij} = 1) = \alpha_i + \beta_j - \lvert \theta_i - a_j \rvert,
+$$
+
+with person intercepts $\alpha_i$ (`ls_int`), item intercepts $\beta_j$ (`B_int_free`), ideal points $\theta_i$ (`L_full`) and item positions $a_j$ (`sigma_reg_free`). Model 14 adds the same form for missingness, with `ls_int_abs`, `A_int_free` and `sigma_abs_free`.
+
+The priors are:
+
+- $\theta_i \sim \text{Normal}(0, 3)$ and $\alpha_i \sim \text{Normal}(0, 3)$ (`person_sd`)
+- $\beta_j \sim \text{Normal}(0, 3)$ (`diff_reg_sd`)
+- $a_j$: the discrimination prior, a generalized beta(2, 2) on (`discrim_reg_lb`, `discrim_reg_upb`), by default (-1, 1)
+
+`id_sim_gen(latent_space = TRUE)` simulates from the same model, drawing $\theta$ and $\alpha$ from Normal(0, 3) and the item positions from the generalized beta on (-1, 1).
+
+## Issue 1: the item positions have to span the persons
+
+If $\theta_i$ lies outside the range of the item positions, then $\theta_i - a_j$ has the same sign $s_i$ for every item, and
+
+$$
+\alpha_i + \beta_j - \lvert \theta_i - a_j \rvert = (\alpha_i - \lvert \theta_i \rvert) + \beta_j + s_i a_j .
+$$
+
+The data then identify $\alpha_i - \lvert \theta_i \rvert$ and the side $s_i$, but not $\theta_i$: any change in $\lvert \theta_i \rvert$ is offset by $\alpha_i$. $\theta_i$ is only identified for persons inside the range of the item positions, where the distance has its kink. Even the side is weakly identified when the item positions are close together, because the term $s_i a_j$ is then small.
+
+With items on (-1, 1) and persons drawn from Normal(0, 3), about 79% of the simulated persons fall outside the range of the items.
+
+These results come from fitting the standalone model to 100 persons and 60 items, with 2 chains of 500 draws (`ls_check.R`). The two most extreme persons are pinned at their true values, as with `const_type = "persons"`.
+
+| Data | Model | cor($\theta$) | Same sign as truth | cor($\alpha - \lvert\theta\rvert$) | Max R-hat |
+|---|---|---|---|---|---|
+| idealstan's simulator: items on (-1, 1) | idealstan's priors | 0.26 | 0.55 | 0.97 | 1.13 |
+| same | `id_estimate(model_type = 13)` | 0.24 | 0.55 | – | 1.11 |
+| same | Normal(0, 3) prior on the items | 0.54 | 0.69 | 0.97 | 1.11 |
+| Items spread like the persons (SD 3) | idealstan's priors | -0.52 | 0.08 | 0.93 | 1.04 |
+| same | Normal(0, 3) prior on the items | 0.91 | 0.94 | 0.97 | 1.03 |
+
+The results show three things:
+
+- **The standalone model reproduces idealstan:** 0.26 against 0.24 for `id_estimate(model_type = 13)`.
+- **With idealstan's simulator, the identified combination $\alpha - \lvert\theta\rvert$ is recovered almost perfectly (0.97), but $\theta$ isn't (0.26).** "Same sign" is close to chance (0.55).
+- **The default prior is a problem in its own right.** With items spread like the persons, the prior on (-1, 1) squeezes their positions together and recovery collapses (-0.52). With a prior as wide as the persons', it recovers well (0.91).
+
+Dropping the person intercepts isn't a fix. Without them $\lvert\theta_i\rvert$ is identified, but with items near 0 the sign isn't, so the posterior becomes bimodal. A model without intercepts, fitted to data simulated without them, gets a correlation of 0.26 with a maximum R-hat of 1.84.
+
+## Issue 2: a folded local mode
+
+The likelihood of a one-dimensional distance model doesn't change if a group of persons and items is mirrored around a point between them. Pinning the two most extreme persons rules out a reflection of the whole scale, but only weakly. Reflecting everyone except the pinned persons costs only the fit of the pinned persons' own votes (see [How many pins?](#how-many-pins)).
+
+These results come from `ls_modes.R`: items spread like the persons, a generalized beta(2, 2) prior on (-9, 9) for their positions, and 4 chains.
+
+| Starting values | Chains | cor($\theta$) | Mean log density |
+|---|---|---|---|
+| Random | 2 of 4 | 0.91 | -1426 |
+| Random | 2 of 4 | -0.60 to -0.62 | -1481 to -1483 |
+| True values | 4 of 4 | 0.91 | -1425 to -1429 |
+
+The folded mode is about 55 units of log density below the main one, but chains from random starting values reach it half the time. On three more data sets (below), 11 of 24 chains ended there. The wide generalized beta prior works as well as the normal one once the chains are in the main mode.
+
+idealstan starts its chains from a single pathfinder path (`init_pathfinder = TRUE`). On this data that path finds the folded mode, so every chain starts there (`ls_wide_bounds.R` and the check below):
+
+| idealstan, item positions on (-9, 9) | cor($\theta$) | Max R-hat |
+|---|---|---|
+| `init_pathfinder = TRUE` (default) | -0.63 | 1.02 |
+| `init_pathfinder = FALSE` | 0.42 | 1.88 |
+
+With pathfinder starting values, R-hat looks fine because all the chains agree, but they agree on the folded mode. With random starting values the chains split between the modes.
+
+## Option tested: a generalized beta prior on the ideal points
+
+Issue 1 arises because persons lie outside the range of the item positions. An alternative fix would put persons and items in one bounded space: the ideal points get the same generalized beta(2, 2) prior and range (-*b*, *b*) as the item positions.
+
+I tested this with the standalone model (`genbeta_persons = 1` in `ls_model.stan`, `ls_person_prior.R`):
+- **Data:** the two data sets above, plus a third whose persons and items both come from a generalized beta(2, 2) on (-3, 3). In the third, the shared space is the true model.
+- **Pins:** these have to sit inside the bounds, so the two persons with the most extreme true ideal points are pinned at ±0.9 *b*.
+- **Chains:** each fit has 4 chains from random starting values.
+
+The table gives the correlation of the pooled posterior medians with the true ideal points, the range of the same correlation chain by chain, and the maximum R-hat.
+
+| Data | Prior on ideal points and item positions | cor($\theta$) | By chain | Max R-hat |
+|---|---|---|---|---|
+| idealstan's simulator: items on (-1, 1) | idealstan: Normal(0, 3) and (-1, 1) | 0.19 | -0.08 to 0.43 | 1.14 |
+| | Normal(0, 3) and Normal(0, 3) | 0.32 | -0.16 to 0.53 | 1.78 |
+| | **both on (-1, 1)** | **0.44** | **0.39 to 0.45** | **1.02** |
+| | both on (-3, 3) | 0.48 | -0.14 to 0.47 | 1.54 |
+| | both on (-9, 9) | 0.09 | 0.05 to 0.20 | 2.14 |
+| Items spread like the persons (SD 3) | idealstan: Normal(0, 3) and (-1, 1) | 0.37 | -0.53 to 0.86 | 1.75 |
+| | **Normal(0, 3) and Normal(0, 3)** | **0.91** | **0.90 to 0.91** | **1.02** |
+| | both on (-1, 1) | -0.56 | -0.61 to 0.82 | 1.54 |
+| | both on (-3, 3) | 0.37 | -0.68 to 0.88 | 1.74 |
+| | both on (-9, 9) | 0.40 | -0.62 to 0.92 | 1.81 |
+| Persons and items both on (-3, 3) | idealstan: Normal(0, 3) and (-1, 1) | -0.65 | -0.70 to 0.82 | 1.55 |
+| | Normal(0, 3) and Normal(0, 3) | -0.64 | -0.69 to 0.81 | 1.59 |
+| | both on (-1, 1) | 0.81 | -0.59 to 0.83 | 1.51 |
+| | both on (-3, 3) | 0.84 | -0.64 to 0.85 | 1.54 |
+| | both on (-9, 9) | 0.78 | -0.54 to 0.79 | 1.56 |
+
+Most fits have chains in both modes: by chain, about +0.8 to +0.9 in the main mode and about -0.6 in the folded one. So the pooled correlations mix the two modes. They also differ a little from the 2-chain results above for the same models.
+
+Is the folded mode more common with bounded priors? Only one run here had all four chains agree with normal priors, so `ls_fold_rate.R` repeats the comparison on three more data sets with items spread like the persons:
+
+| Data seed | Normal(0, 3) priors: chains in the main mode | Both on (-9, 9): chains in the main mode |
+|---|---|---|
+| 2 | 3 of 4 | 3 of 4 |
+| 3 | 1 of 4 | 0 of 4 |
+| 4 | 3 of 4 | 3 of 4 |
+
+Both priors fold about equally often: 11 of these 24 chains end in the folded mode. In the main mode, both recover the ideal points at 0.90 to 0.94.
+
+What a shared bounded space does and doesn't do:
+
+- **It removes the unidentified magnitudes.** On idealstan's simulated data, persons outside the items' range are pulled to the bound on their side. Recovery rises from 0.19 to 0.44, and the chains agree. But it can't recover information the data don't contain, so recovery stays far below what spread-out items give.
+- **With item positions spread over the persons, it gains nothing** over a prior on the items as wide as the persons'. Its bound also sets the scale of the distances in logit units, and a narrow bound such as (-1, 1) compresses a spread-out space.
+- **It doesn't remove the folded mode.** That holds even when it is the true model.
+- **It constrains the pins** to lie inside the bounds, unlike the current `fix_high`/`fix_low` defaults of ±2.
+
+So a shared bounded space is a reasonable modelling choice, but it isn't a fix for these problems. What matters is that the item positions can span the persons (fixes 1 and 2), and that the chains start in the main mode (fix 3).
+
+## Option tested: a free scale on the distance
+
+The scale of idealstan's latent space isn't arbitrary. Nothing multiplies the distance, so one unit is always one logit, and the range of the space sets how much the positions matter. A free scale $\gamma \ge 0$,
+
+$$
+\operatorname{logit} \Pr(y_{ij} = 1) = \alpha_i + \beta_j - \gamma \lvert \theta_i - a_j \rvert ,
+$$
+
+makes the scale arbitrary, as in latent-space IRT models. $\gamma$ converts distances into logits, and the pins and the priors on the positions set the scale. I tested it with a half-normal(0, 5) prior on $\gamma$ (`free_gamma = 1` in `ls_model.stan`, `ls_gamma.R`).
+
+The setup:
+- **Data:** persons and items share a generalized beta(2, 2) space on (-1, 1), with intercepts of SD 3. The true $\gamma$ is 1 (weak effects of the positions) or 6 (strong; the same distances as a space on (-6, 6)).
+- **Pins:** with a free $\gamma$, at ±0.9, inside the items' range.
+- **Chains:** 4 from random starting values. "Main mode" means a chain with a correlation above 0.5.
+
+| True $\gamma$ | Model | Chains in main mode | Main-mode cor($\theta$) | $\gamma$ estimate |
+|---|---|---|---|---|
+| 1 | idealstan: $\gamma$ = 1, Normal(0, 3) persons, items on (-1, 1) | 0 of 4 | – (all between -0.14 and 0.09) | 1 (fixed) |
+| 1 | free $\gamma$, Normal(0, 3) persons, items on (-1, 1) | 0 of 4 | – (-0.05 to 0.09) | 0.25 |
+| 1 | free $\gamma$, persons and items on (-1, 1) | 0 of 4 | – (0.19 to 0.26) | 0.74 |
+| 6 | idealstan: $\gamma$ = 1, Normal(0, 3) persons, items on (-1, 1) | 2 of 4 | 0.85 to 0.87 | 1 (fixed) |
+| 6 | free $\gamma$, Normal(0, 3) persons, items on (-1, 1) | 2 of 4 | 0.78 to 0.86 | 2.91 |
+| 6 | free $\gamma$, persons and items on (-1, 1) | 2 of 4 | 0.93 to 0.94 | 5.03 |
+
+The results:
+
+- **$\gamma$ can't add information.** With weak effects (true $\gamma$ = 1, intercepts of SD 3), no model recovers the ideal points.
+- **With strong effects, a free $\gamma$ with persons and items in one bounded space is best in the main mode** (0.93 to 0.94), and it estimates $\gamma$ near the truth.
+- **$\gamma$ doesn't remove the folded mode:** half the chains folded under every model.
+
+## The simulator: shared space and smaller intercepts
+
+`id_sim_gen(latent_space = TRUE)` now draws the persons' positions from the same generalized beta as the item positions, on (-1, 1) by default. It also draws the person and item intercepts from Normal(0, 0.5) instead of Normal(0, 3), so that they don't swamp the distances.
+
+With these data (100 persons, 60 items, true $\gamma$ = 1), the standalone model gives the following (`ls_small_int.R`, 4 chains from random starting values):
+
+| Model | cor($\theta$) by chain | $\gamma$ estimate | Max R-hat |
+|---|---|---|---|
+| idealstan: $\gamma$ = 1, Normal(0, 3) persons, items on (-1, 1) | -0.38, 0.48, 0.48, 0.47 | 1 (fixed) | 1.54 |
+| free $\gamma$, persons and items on (-1, 1) | 0.59, 0.59, 0.57, 0.60 | 1.33 | 1.05 |
+
+idealstan itself, fitted to `id_sim_gen()` data with its default pathfinder starting values and 4 chains, gives chains at 0.42, 0.40, 0.43 and -0.28 for model 13 (max R-hat 1.52), and 0.52, 0.54, 0.56 and 0.55 for model 14 (1.08). An earlier version of this section reported 0.39 and -0.37, and -0.41 and -0.32; those fits had both pins rounded to 0 (see [A bug in the pins](#a-bug-in-the-pins)).
+
+On these data:
+- **The free $\gamma$ with a shared space is the only setup where all chains agree.** It also recovers best.
+- **The ceiling of about 0.6 is the data's.** With $\gamma$ = 1 on (-1, 1), a vote's log odds change by at most 2 logits across the whole space. With 60 items, that leaves limited information about each person.
+- **More informative simulations** need more items, or a larger effect of the distances: a $\gamma$ argument in the simulator, or a wider space.
+
+## A bug in the pins {#a-bug-in-the-pins}
+
+`.make_stan_data()` passed the pinned values `fix_high` and `fix_low` to Stan through `as.integer()`. For example, `fix_high = c(0.7, 2.6)` and `fix_low = -1.5` reached Stan as 0, 2 and -1. The defaults of ±2 are whole numbers, so they were unaffected. But pins at the true extremes of a space on (-1, 1), about ±0.95, both became 0, which leaves the scale with no orientation. The same rounding applies to `fixtype = "vb_full"`, which pins at its variational estimates. CRAN's idealstan 1.0 has the bug.
+
+The rounding came from commit 5e42c22 (June 2025), which wrapped the pinned *indices* in `as.integer()` because Stan declares them as `int` arrays. The pinned *values* are kept as the names of the index vector, and their lines were changed the same way. Stan declares them `real`, so it accepted the rounded integers without complaint.
+
+There was a second, smaller problem with several pins, off the default path. With the default `map_over_id = "persons"`, person pins are applied inside the likelihood code (`map_func.stan`), which looks up each pin by its position in `restrict_high`, so any order works. But Stan's `id_params()` gives the pinned persons their values in index order, while R passed them in the order the user gave. With `map_over_id = "items"`, `restrict_ind_high = c(7, 3)` with `fix_high = c(0.7, 2.6)` pinned person 3 at 0.7. `id_params2()` gives pinned items their prior parameters in index order in the same way. This dates from commit 9174927 (December 2024), which made `fix_high` an array to allow several pins.
+
+Both are fixed locally in `R/Helpers.R`, with a test in `tests/testthat/test-id_estimate.R`. The pins now pass unrounded and sorted by index, along with their SDs, which is correct on both paths. The standalone model takes its pins directly, so the standalone results above are unaffected.
+
+Refitted with correct pins, idealstan gives the following (`ls_idealstan_pins.R`: the current simulator, 100 persons and 60 items, the two most extreme persons pinned at their true values, 4 chains from the default pathfinder starting values):
+
+| Model | Shared space | cor($\theta$) by chain | Max R-hat |
+|---|---|---|---|
+| 13 | (-1, 1), the default | 0.42, 0.40, 0.43, -0.28 | 1.52 |
+| 14 | (-1, 1), the default | 0.52, 0.54, 0.56, 0.55 | 1.08 |
+| 13 | (-3, 3) | -0.79, -0.80, -0.79, -0.80 | 1.04 |
+| 13 | (-6, 6) | -0.83, -0.83, -0.83, -0.83 | 1.03 |
+
+On (-3, 3) and (-6, 6), every chain is in the folded mode, and R-hat doesn't flag it, because all the chains start from one pathfinder path. The pins hold: on (-3, 3), the persons pinned at 2.54 and -2.43 have posterior medians of 2.70 and -2.39 in a pathfinder fit to the same data. It is the rest of the space that is reflected around them, with item positions correlated at -0.50 with the truth.
+
+## How many pins? {#how-many-pins}
+
+Every fit so far pins two persons, the most extreme, at their true values: `const_type = "persons"` with one high and one low pin, idealstan's default. `ls_pins.R` pins more, with:
+
+- **Model:** the standalone model 13 with idealstan's priors (`ls_pins.stan`), pinning *k* persons or *k* item positions. The pins are spread evenly across the space, from the lowest to the highest true position. Each is pinned at its true value with SD 0.1, idealstan's default for pinned persons.
+- **Data:** the current simulator design. Persons and items share a generalized beta(2, 2) space, on (-1, 1) (weak effects of the positions) or on (-3, 3) (strong ones), with intercepts of SD 0.5. There are three data sets of each.
+- **Chains:** 8 per fit, from random starting values, so 24 chains per row. A chain is in the main mode if its correlation with the true ideal points is within 0.15 of the best chain's. Correlations are for the persons who aren't pinned.
+
+The table counts the chains in the main mode and gives the median, over the three data sets, of the maximum R-hat over all ideal points and item positions.
+
+| Pinned | *k* | (-1, 1): chains in main mode | (-1, 1): max R-hat | (-3, 3): chains in main mode | (-3, 3): max R-hat |
+|---|---|---|---|---|---|
+| persons | 2 | 15 of 24 | 1.68 | 16 of 24 | 1.68 |
+| | 4 | 15 of 24 | 1.70 | 16 of 24 | 1.53 |
+| | 8 | 23 of 24 | 1.19 | 21 of 24 | 1.33 |
+| | **16** | **24 of 24** | **1.04** | **24 of 24** | **1.03** |
+| | 32 | 24 of 24 | 1.03 | 24 of 24 | 1.03 |
+| items | 2 | 21 of 24 | 1.31 | 12 of 24 | 1.73 |
+| | 4 | 21 of 24 | 1.26 | 16 of 24 | 1.69 |
+| | 8 | 24 of 24 | 1.03 | 23 of 24 | 1.02 |
+| | **16** | **24 of 24** | **1.04** | **24 of 24** | **1.05** |
+| | 32 | 24 of 24 | 1.02 | 24 of 24 | 1.03 |
+
+The results:
+
+- **About 16 pins keep every chain in the main mode**, whether they are persons or items and on both spaces. That is 16% of the persons or 27% of the items. With 8 pins, 1 to 3 of the 24 chains still fold. With 2 or 4, a third or more fold.
+- **Folded chains are close to a full reflection.** On (-3, 3), they correlate at -0.79 to -0.95 with the truth. The likelihood doesn't change when every unpinned person and item is reflected. Only the pinned units' own votes count against the fold: with two pinned persons, 120 of the 6,000 votes. Each extra pin adds its votes to that penalty, which is why it takes many.
+- **More pins don't improve recovery in the main mode much.** On (-3, 3), chains in the main mode correlate at 0.92 to 0.97 with any number of pins. On (-1, 1), they correlate at 0.5 to 0.7, depending more on the data set than on the pins.
+- **On (-1, 1), mixing is slow even without folds.** Even with 16 or 32 pins, 19% to 29% of the parameters have an R-hat above 1.01, against 7% to 16% on (-3, 3).
+
+Pinning 16 persons at known positions is more than most analysts can supply. The fold, though, only needs a penalty; it doesn't need exact positions. So pins at rough positions, or priors that put many persons on a known side (by party, say), may work as well. I haven't tested either. idealstan can already pin many persons at chosen values, by passing them to `restrict_ind_high` and `restrict_ind_low` with matching `fix_high` and `fix_low` vectors (now that the bug is fixed). Item pins can't be spread yet: `const_type = "items"` pins every high item near the upper bound and every low item near the lower bound, through a generalized beta(`restrict_N_high`, `restrict_sd_high`) prior.
+
+## Proposed fixes
+
+### 1. Simulate item positions from the persons' distribution
+
+In `id_sim_gen()`, when `latent_space = TRUE`, draw the observed and missingness item positions (`reg_discrim` and `absence_discrim`) from `prior_func(params = list(N = num_items, mean = 0, sd = ideal_pts_sd))` rather than from the generalized beta. Simulated data then identify the ideal points, and recovery checks of the latent-space models become meaningful.
+
+The change is small. It only affects simulations with `latent_space = TRUE`.
+
+**Done the other way round, with a finding about scale.** `id_sim_gen()` now draws the persons' positions (their starting positions in time-varying models) from the same generalized beta as the item positions (`discrim_reg_*`), instead of the items from the persons' distribution. Persons and items then overlap: 99% of persons lie inside the items' range. But with the default range of (-1, 1), the ideal points are still recovered poorly.
+
+The table shows idealstan model 13, with the default pathfinder starting values, fitted to 100 persons and 60 items, with 2 chains of 500 draws. The same bounds go to `id_sim_gen()` and `id_estimate()`. The intercepts had SD 3, the simulator's design at the time.
+
+These fits were affected by the [pin bug](#a-bug-in-the-pins). On (-1, 1), both pins were rounded to 0, so that row isn't valid. On (-3, 3) and (-6, 6), the pins were rounded toward 0 by less than one unit, which still orients the scale.
+
+| Shared space | cor($\theta$) | By chain | Max R-hat |
+|---|---|---|---|
+| (-1, 1), the default | not valid: both pins at 0 | | |
+| (-3, 3) | 0.28 | 0.80, -0.73 | 1.86 |
+| (-6, 6) | 0.94 | 0.94, 0.95 | 1.01 |
+
+With intercepts of SD 3, the distances on (-1, 1) vary by at most 2 logits, so they carry little information. On (-3, 3), the chain in the main mode recovers well (0.80) but the other one folded. On (-6, 6), both chains happened to land in the main mode. Refitted with the current simulator and correct pins, every chain folded on both (-3, 3) and (-6, 6) (see [A bug in the pins](#a-bug-in-the-pins)). A wider space gives the distances more information, but it doesn't stop the folding.
+
+So for latent-space models the shared space has to be wide relative to the intercepts, in the simulator and in the model's prior. With intercepts of SD 3, that meant about ±6. With the simulator's new intercepts of SD 0.5, (-3, 3) is already informative: 0.92 to 0.97 in the main mode (see [How many pins?](#how-many-pins)). That means changing the default bounds in both functions (fix 2a), not just the simulator.
+
+### 2. Give the item positions a prior as wide as the persons'
+
+The item positions share `sigma_reg_free` (and `sigma_abs_free`) and their prior with the IRT discriminations, so there are two options:
+
+a. **Wider default bounds for latent-space models.** When every item is a latent-space item and the user hasn't set `discrim_reg_lb`/`discrim_reg_upb` (or `discrim_miss_lb`/`discrim_miss_upb`), set them to ±3 × `person_sd`.
+   - Nothing changes in the Stan model, since the bounds of these parameters already follow the prior (see PR #47).
+   - Users can already do this by hand.
+   - This doesn't work for data that mixes latent-space and IRT items, where the bounds would also widen the IRT discriminations.
+b. **A separate parameter for latent-space item positions.**
+   - A vector with a Normal(0, `person_sd`) prior, unbounded, used in the latent-space likelihood in place of `sigma_reg_free`/`sigma_abs_free`.
+   - This also handles mixed data.
+   - It changes the parameter names of latent-space fits, so the R code that summarizes them (`.item_plot_ls`, `id_post_pred`) would need to follow.
+
+I'd do (a) now and (b) if mixed latent-space/IRT data is a use case.
+
+### 3. Starting values that avoid the folded mode
+
+The main mode is much higher than the folded one, so better starting values are enough. Options, from cheapest:
+
+a. **Pathfinder with several paths.**
+   - Run `pathfinder(num_paths = 4)` for the starting values instead of one path, and start from the path with the highest log density (or use importance resampling across paths, `psis_resample = TRUE`).
+   - This helps every model, not only the latent-space ones.
+b. **Starting values from an ordinary IRT fit.** Folds put persons in the wrong order, and a 2PL fit to the same data orders them correctly. Its ideal points would make good starting values for $\theta$.
+c. **A warning when chains disagree.** After MCMC, compare the chains' mean log densities and warn when one is far below the others: a sign of a local mode that R-hat can miss when the chains share starting values.
+d. **Reflect the starting values if that fits better.** The folded mode is close to a reflection of every unpinned person and item. So, from a single pathfinder path, compare the log density of the starting values with that of the same values with the unpinned ideal points and item positions negated, and start from the better one. That costs one extra log-density evaluation per chain. It is untested.
+e. **More pins.** About 16 pins, spread across the space, keep every chain in the main mode ([How many pins?](#how-many-pins)). That works without changing the sampler, but needs many known positions.
+
+I'd do (c) for all models, and (d) for the latent-space models, since both are cheap. Then (a) if folds remain, and (e) where users have the positions.
+
+## Other observations
+
+- **Speed.** On the same data (100 persons, 60 items, 2 chains of 1000 iterations), `id_estimate(model_type = 13)` took 275 and 355 seconds per chain. The standalone model took 52 seconds for both chains, run in parallel. Possible causes worth profiling:
+  - `reduce_sum` with `grainsize = 1`
+  - the per-observation scalar code in `model_types_mm.stan`
+  - the extra parameters a latent-space fit carries (missingness discriminations and intercepts)
+- **Item summary labels.** `summary(fit, pars = "items")` for latent-space models (`.item_plot_ls`) labels the item intercepts `B_int_free` as "Item Ideal Point" and the item positions `sigma_reg_free` as "Ideal Point Intercept". That is the reverse of their roles in the model.
+
+## Reproducing the results
+
+Run the scripts from the root of the repository:
+
+- `latent_space_diagnostics/ls_model.stan`: the standalone model 13, with switches for the person intercepts, the prior on the item positions, and a generalized beta prior on the ideal points.
+- `latent_space_diagnostics/ls_check.R`: the results under Issue 1. They are saved to `ls_check_results.rds`.
+- `latent_space_diagnostics/ls_modes.R`: chains from random and true starting values (Issue 2).
+- `latent_space_diagnostics/ls_wide_bounds.R`: idealstan with the default and with widened bounds on the item positions.
+- `latent_space_diagnostics/ls_person_prior.R`: the generalized beta prior on the ideal points. Results are saved to `ls_person_prior_results.rds`.
+- `latent_space_diagnostics/ls_fold_rate.R`: how often chains fold with normal and with bounded priors. Results are saved to `ls_fold_rate_results.rds`.
+- `latent_space_diagnostics/ls_gamma.R`: the free scale $\gamma$ on the distance. Results are saved to `ls_gamma_results.rds`.
+- `latent_space_diagnostics/ls_small_int.R`: the current simulator design (shared space, intercepts of SD 0.5). Results are saved to `ls_small_int_results.rds`.
+- `latent_space_diagnostics/ls_idealstan_pins.R`: idealstan's own fits with correct pins. It needs the pin fix in `R/Helpers.R`. Results are saved to `ls_idealstan_pins_results.rds`. It takes about six hours, almost five of them for the fit on (-6, 6). The saved results come from separate runs of the same fits, with the same seeds and settings.
+- `latent_space_diagnostics/ls_pins.stan` and `ls_pins.R`: the standalone model 13 with any number of pinned persons or item positions. Results are saved to `ls_pins_results.rds` (each fit) and `ls_pins_summary.rds` (pooled over the data sets).
+
+The idealstan fits in `ls_check.R` and `ls_wide_bounds.R` pin persons drawn from Normal(0, 3), at about ±7. Before the pin fix, their pins were rounded toward 0 by less than one unit. They weren't refitted.

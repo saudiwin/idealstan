@@ -130,12 +130,15 @@ test_that("positive discriminations fit, with and without discrim_corr", {
                     discrim_reg_lb = 0, discrim_corr = 0.5)
 
   # discrim_reg_lb = 0: generalized beta prior on (0, 1). The parameter used to be
-  # declared on (-0.999, 0.999), so every negative value had a non-finite log density.
+  # declared on (-0.999, 0.999), so negative starting values were rejected ("beta_lcdf:
+  # Random variable is -0.03, but must be in the interval [0, 1]") and the fit could
+  # fail. Pathfinder can still print a few "Non-finite" evaluations of approximate
+  # draws at the edges of the bounds (seen on Windows), which are dropped.
   out <- capture.output(fit <- suppressMessages(suppressWarnings(
     id_estimate(sim, model_type = 2, discrim_reg_lb = 0, discrim_corr = TRUE,
                 use_method = "pathfinder", seed = 6, fixtype = "prefix",
                 restrict_ind_high = 1, restrict_ind_low = 2))), type = "output")
-  expect_false(any(grepl("Non-finite", out)))
+  expect_false(any(grepl("Rejecting initial value", out)))
   reg <- posterior::as_draws_matrix(fit@stan_samples$draws("sigma_reg_free"))
   expect_equal(fit@this_data$pos_discrim, 0)
   expect_true(all(reg > 0 & reg < 1))

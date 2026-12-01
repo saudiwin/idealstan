@@ -14,17 +14,25 @@
 \arguments{
 \item{object}{A fitted \code{idealstan} object}
 
-\item{pars}{A character vector of parameters to select from the underlying \code{rstan} model object}
+\item{pars}{A character vector of the parameters to show. The default shows the ideal
+points, the discriminations and difficulties of the items, and, for ordinal models, the
+cutpoints (\code{'steps_votes'} and \code{'steps_votes_grm'} select the cutpoints of
+every ordinal model type). \code{NULL} shows every parameter, which can be slow for large
+models.}
 
-\item{...}{Other parameters passed on to \code{\link[shinystan]{shinystan}}}
+\item{...}{Other parameters passed on to \code{\link[shinystan]{launch_shinystan}} and
+from there to \code{shiny::runApp()}, such as \code{port}. Whether a browser is
+opened is set with \code{options(shiny.launch.browser = )}.}
 }
 \value{
 No return value; called for side effects (launches the Shinystan interactive diagnostics application).
 }
 \description{
-This wrapper will pull the \code{rstan} samples out of a fitted \code{idealstan} model and then launch
+This wrapper will pull the posterior draws out of a fitted \code{idealstan} model and then launch
 \code{\link[shinystan]{launch_shinystan}}. This function is useful for examining convergence statistics of the
-underlying MCMC sampling.
+underlying MCMC sampling. It works with models fitted with either backend ('cmdstanr' or
+'stanr'). Models fitted with \code{use_method="pathfinder"} or \code{"laplace"} have no
+sampler diagnostics, so only their draws are shown.
 }
 \examples{
 \donttest{

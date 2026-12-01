@@ -1,12 +1,13 @@
-
 ## Function to Launch Shinystan with an <code>idealstan</code> Object {.unnumbered}
 
 
 ### Description
 
-This wrapper will pull the <code>rstan</code> samples out of a fitted <code>idealstan</code> model and then launch
-<code>launch_shinystan</code>. This function is useful for examining convergence statistics of the 
-underlying MCMC sampling.
+This wrapper will pull the posterior draws out of a fitted <code>idealstan</code> model and then launch
+<code>launch_shinystan</code>. This function is useful for examining convergence statistics of the
+underlying MCMC sampling. It works with models fitted with either backend ('cmdstanr' or
+'stanr'). Models fitted with <code>use_method="pathfinder"</code> or <code>"laplace"</code> have no
+sampler diagnostics, so only their draws are shown.
 
 
 
@@ -24,20 +25,32 @@ launch_shinystan(
 
 ### Arguments
 
-<table>
-<tr><td style = "white-space: nowrap; font-family: monospace; vertical-align: top"><code id="object">object</code></td>
+<table role = "presentation">
+<tr><td style = "white-space: collapse; font-family: monospace; vertical-align: top"><code id="object">object</code></td>
 <td>
 A fitted <code>idealstan</code> object
 </td></tr>
-<tr><td style = "white-space: nowrap; font-family: monospace; vertical-align: top"><code id="pars">pars</code></td>
+<tr><td style = "white-space: collapse; font-family: monospace; vertical-align: top"><code id="pars">pars</code></td>
 <td>
-A character vector of parameters to select from the underlying <code>rstan</code> model object
+A character vector of the parameters to show. The default shows the ideal
+points, the discriminations and difficulties of the items, and, for ordinal models, the
+cutpoints (<code>'steps_votes'</code> and <code>'steps_votes_grm'</code> select the cutpoints of
+every ordinal model type). <code>NULL</code> shows every parameter, which can be slow for large
+models.
 </td></tr>
-<tr><td style = "white-space: nowrap; font-family: monospace; vertical-align: top"><code id="...">...</code></td>
+<tr><td style = "white-space: collapse; font-family: monospace; vertical-align: top"><code id="...">...</code></td>
 <td>
-Other parameters passed on to <code>shinystan</code>
+Other parameters passed on to <code>launch_shinystan</code> and
+from there to <code>shiny::runApp()</code>, such as <code>port</code>. Whether a browser is
+opened is set with <code>options(shiny.launch.browser = )</code>.
 </td></tr>
 </table>
+
+
+### Value
+
+No return value; called for side effects (launches the Shinystan interactive diagnostics application).
+
 
 
 ### See Also
@@ -45,3 +58,26 @@ Other parameters passed on to <code>shinystan</code>
 <code>shinystan</code>
 
 
+
+### Examples
+```{r, warning=FALSE, message=FALSE, eval=TRUE}
+library("idealstan")
+
+
+data('senate114')
+senate114$cast_code <- ifelse(senate114$cast_code=="Absent", NA,
+                              as.integer(senate114$cast_code) - 1L)
+sen_data <- id_make(senate114, outcome_disc='cast_code',
+                    person_id='bioname', item_id='rollnumber',
+                    group_id='party_code')
+sen_est <- id_estimate(sen_data, model_type=1, use_method="pathfinder", fixtype='vb_full', ncores=4)
+
+# will launch interactive browser
+if(interactive()) {
+  launch_shinystan(sen_est)
+}
+
+
+
+
+```

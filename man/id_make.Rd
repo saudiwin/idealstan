@@ -59,7 +59,8 @@ of integers matching the model types in \code{\link[=id_estimate]{id_estimate()}
 showing which row of the data matches which outcome.}
 
 \item{ordered_id}{Column name of the variable showing the count of categories for
-ordinal/categorical items (must be at least 3 categories)}
+ordinal/categorical items (must be at least 3 categories). Only needed when ordinal
+items are combined with other types of items.}
 
 \item{ignore_id}{Optional column for identifying observations that should not be
 modeled (i.e., not just treated as missing, rather removed during estimation). Should
@@ -119,9 +120,11 @@ continuous variables. If both columns are included, then any value can be includ
 If items of multiple types are included, a column \code{model_id} must be included with
 the model type (see \code{id_estimate} function documentation for list of model IDs)
 for the response distribution, such as
-1 for binary non-inflated, etc. If an ordinal outcome is included, an additional column
-\code{ordered_id} must be included that has the total count of categories for that
-ordinal variable (i.e., 3 for 3 categories).
+1 for binary non-inflated, etc. If an ordinal outcome is included with items of
+other types, an additional column \code{ordered_id} must be included that has the total
+count of categories for that ordinal variable (i.e., 3 for 3 categories). If every
+item is ordinal, \code{ordered_id} can be left out, and the number of categories is the
+number of distinct values of the outcome (other than missing values).
 
 For discrete data, it is recommended to include a numeric variable that starts at 0, such
 as values of 0 and 1 for binary data and 0,1,2 for ordinal/categorical data.

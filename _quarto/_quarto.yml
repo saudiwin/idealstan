@@ -1,5 +1,12 @@
 project:
   type: website
+  output-dir: ../docs/
+  render:
+    - '*.qmd'
+    - '*.md'
+    - '!vignettes/Package_Introduction_Short.qmd'
+execute:
+  freeze: auto
 website:
   title: idealstan
   navbar:
@@ -12,11 +19,12 @@ website:
     collapse-level: 1
     contents:
       - text: Home
-        file: index.qmd
+        file: index.md
       - section: Articles
         contents:
           - vignettes/Package_Introduction.qmd
           - vignettes/Time_Series.qmd
+          - vignettes/Multidimensional.qmd
       - section: Reference
         contents:
           - text: delaware
@@ -41,12 +49,16 @@ website:
             file: man/id_plot_compare.qmd
           - text: id_plot_cov
             file: man/id_plot_cov.qmd
-          - text: id_plot_legis_dyn
-            file: man/id_plot_legis_dyn.qmd
+          - text: id_plot_gbeta_prior
+            file: man/id_plot_gbeta_prior.qmd
+          - text: id_plot_items
+            file: man/id_plot_items.qmd
           - text: id_plot_legis_var
             file: man/id_plot_legis_var.qmd
-          - text: id_plot_legis
-            file: man/id_plot_legis.qmd
+          - text: id_plot_persons_dyn
+            file: man/id_plot_persons_dyn.qmd
+          - text: id_plot_persons
+            file: man/id_plot_persons.qmd
           - text: id_plot_ppc-idealstan-method
             file: man/id_plot_ppc-idealstan-method.qmd
           - text: id_plot_ppc

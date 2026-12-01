@@ -187,7 +187,7 @@ setMethod('sample_model',signature(object='idealdata'),
               
               this_data$debug_mode <- 0
               
-              init_vals <- try(object@stanmodel_map$pathfinder(data=this_data,
+              init_vals <- try(.stan_pathfinder(object@stanmodel_map, data=this_data,
                                           refresh=this_data$id_refresh,
                                           num_threads=ncores,
                                           num_paths=1,
@@ -202,85 +202,61 @@ setMethod('sample_model',signature(object='idealdata'),
               #                                               draws=1000,
               #                                               init=init_vals_orig[1]))
 
-              # if fitting fails, we won't get variance in the draws
-              
-              c1 <- init_vals$draws()
-              
-              if(is.null(c1) || sd(init_vals$draws()[,1])==0) {
-                
-                message("Pathfinder failed; attempting without PSIS resampling.")
-                
-                init_vals <- try(object@stanmodel_map$laplace(data=this_data,
-                                                          refresh=0,threads=ncores,
-                                                          draws=1000,
-                                                          init=init_vals_orig[1],
-                                                          seed=seed))
-                
+              # if fitting fails, there are no draws, or no variance in them.
+              # A failed cmdstanr fit only fails when its draws are read, and
+              # a failed stanr fit is a try-error
+
+              if(!.has_draws(init_vals) || sd(init_vals$draws()[,1])==0) {
+
+                message("Pathfinder failed to find starting values; trying the Laplace approximation.")
+
+                init_vals <- try(.stan_laplace(object@stanmodel_map, data=this_data,
+                                               refresh=0,num_threads=ncores,
+                                               draws=1000,
+                                               init=init_vals_orig[1],
+                                               seed=seed))
+
               }
-              
+
               this_data$debug_mode <- debug_orig
-              
-              # manually extract init values and check for good inits
-              # return inits as list
-              
-              draws_init <- process_init_pathfinder(init_vals,num_procs=nchains)
 
-              # check for very high/low for discrimination parameters
-              # that might lead to overflow/underflow/log(0) errors
-              # on init
-
-              draws_init <- lapply(draws_init, function(td) {
-
-                if(any(td$sigma_reg_free>0.9999)) {
-
-                  td$sigma_reg_free[td$sigma_reg_free> 0.9999] <- td$sigma_reg_free[td$sigma_reg_free > 0.9999] - 0.001
-
-                }
-
-                if(any(td$sigma_reg_free < -0.9999)) {
-
-                  td$sigma_reg_free[td$sigma_reg_free < -0.9999] <- td$sigma_reg_free[td$sigma_reg_free < -0.9999] + 0.001
-
-                }
-                
-                if("sigma_abs_free" %in% names(td)) {
-                  
-                  if(any(td$sigma_abs_free>0.9999)) {
-                    
-                    td$sigma_reg_free[td$sigma_reg_free> 0.9999] <- td$sigma_reg_free[td$sigma_reg_free > 0.9999] - 0.001
-                    
-                  }
-                  
-                  if(any(td$sigma_abs_free < -0.9999)) {
-                    
-                    td$sigma_reg_free[td$sigma_reg_free < -0.9999] <- td$sigma_reg_free[td$sigma_reg_free < -0.9999] + 0.001
-                    
-                  }
-                  
-                  
-                }
-
-                return(td)
-              })
-              
-              if(this_data$debug_mode>0) {
-                
-                saveRDS(draws_init, paste0("~/draws_init_",as.numeric(Sys.time()),".rds"))
-                
-              }
-              
               # if it still doesn't work, do random inits
-              
-              c1 <- try(init_vals$draws())
-              
-              if(is.null(c1) || 'try-error' %in% class(c1) || sd(init_vals$draws()[,1])==0) {
-                
+
+              if(!.has_draws(init_vals) || sd(init_vals$draws()[,1])==0) {
+
                 message("Both pathfinder and laplace algorithms failed to find starting values. Doing random inits.")
-                
+
                 init_vals <- lapply(1:nchains,.init_stan,
                                     this_data=this_data)
-                
+
               } else {
+
+                # manually extract init values and check for good inits
+                # return inits as list
+
+                draws_init <- process_init_pathfinder(init_vals,num_procs=nchains)
+
+                # check for very high/low for discrimination parameters
+                # that might lead to overflow/underflow/log(0) errors
+                # on init
+
+                draws_init <- lapply(draws_init, function(td) {
+
+                  for(par in intersect(c("sigma_reg_free","sigma_abs_free"), names(td))) {
+
+                    td[[par]][td[[par]] > 0.9999] <- td[[par]][td[[par]] > 0.9999] - 0.001
+                    td[[par]][td[[par]] < -0.9999] <- td[[par]][td[[par]] < -0.9999] + 0.001
+
+                  }
+
+                  return(td)
+                })
+
+                if(this_data$debug_mode>0) {
+
+                  saveRDS(draws_init, paste0("~/draws_init_",as.numeric(Sys.time()),".rds"))
+
+                }
 
                 init_vals <- draws_init
 
@@ -378,6 +354,11 @@ setMethod('sample_model',signature(object='idealdata'),
                   
                 }
                 
+              }
+
+              # parameters of dimensions 2 to D that go with the ones kept
+              if(isTRUE(this_data$D > 1)) {
+                keep_vars <- c(keep_vars, .keep_extra_dims(keep_vars))
               } 
               
               if(!is.null(keep_param$extra)) {
@@ -429,26 +410,27 @@ setMethod('sample_model',signature(object='idealdata'),
                   # give informative starting values a shot, if they fail then just do 
                   # pure random
               
-                  out_model <- try(object@stanmodel_map$sample(data=this_data,chains=nchains,iter_sampling=niters,
-                                                           parallel_chains=nchains,
-                                                           threads_per_chain=ifelse(floor(ncores/nchains)>0,floor(ncores/nchains),1),
-                                                           iter_warmup=warmup,
-                                                           init=init_vals,
-                                                           output_dir=save_files,
-                                                           refresh=this_data$id_refresh,
-                                                           seed=seed,
-                                                           ...))
+                  out_model <- try(.stan_sample(object@stanmodel_map, data=this_data,chains=nchains,
+                                                iter_sampling=niters,
+                                                ncores=ncores,
+                                                iter_warmup=warmup,
+                                                init=init_vals,
+                                                output_dir=save_files,
+                                                refresh=this_data$id_refresh,
+                                                seed=seed,
+                                                ...))
                   if('try-error' %in% class(out_model)) {
                     
                     message("Finding initialization with pathfinder/laplace failed, using random inits on (-2,2).")
                     
-                    out_model <- try(object@stanmodel_map$sample(data=this_data,chains=nchains,iter_sampling=niters,
-                                                                 parallel_chains=nchains,
-                                                                 threads_per_chain=ifelse(floor(ncores/nchains)>0,floor(ncores/nchains),1),init=init_vals,
-                                                                 iter_warmup=warmup,
-                                                                 output_dir=save_files,
-                                                                 refresh=this_data$id_refresh,
-                                                                 ...))
+                    out_model <- try(.stan_sample(object@stanmodel_map, data=this_data,chains=nchains,
+                                                  iter_sampling=niters,
+                                                  ncores=ncores,
+                                                  init=init_vals,
+                                                  iter_warmup=warmup,
+                                                  output_dir=save_files,
+                                                  refresh=this_data$id_refresh,
+                                                  ...))
                     
                   }
                   
@@ -457,23 +439,43 @@ setMethod('sample_model',signature(object='idealdata'),
               } else if (use_method=="pathfinder") {
                 
               message("Estimating model with Pathfinder for inference (approximation of true posterior).")
-              out_model <- object@stanmodel_map$pathfinder(data=this_data,
-                              draws=niters,
-                              init=init_vals,
-                              num_paths=nchains,num_threads=ncores,
-                              refresh=this_data$id_refresh,
-                              seed=seed,
-                              ...)
+
+              # Pathfinder can fail to take its first step from the starting
+              # values found above (for example, when a draw puts a variance at
+              # the edge of its bounds), so it tries again from random starting
+              # values before giving up
+              all_inits <- list(init_vals, init_vals_orig)
+
+              for(i in seq_along(all_inits)) {
+
+                out_model <- try(.stan_pathfinder(object@stanmodel_map, data=this_data,
+                                draws=niters,
+                                init=all_inits[[i]],
+                                num_paths=nchains,num_threads=ncores,
+                                refresh=this_data$id_refresh,
+                                seed=seed,
+                                ...))
+
+                if(.has_draws(out_model)) break
+
+                if(i < length(all_inits)) {
+                  message("Pathfinder failed from these starting values; trying again from random starting values.")
+                } else {
+                  stop("Pathfinder failed to estimate the model. Try use_method='laplace' or 'mcmc'.",
+                       call.=FALSE)
+                }
+
+              }
               
               } else if (use_method=="laplace") {
               
-                out_model <- object@stanmodel_map$laplace(data=this_data,
-                                                             draws=niters,
-                                                             init=init_vals[1],
-                                                             threads=ncores,
-                                                             refresh=this_data$id_refresh,
-                                                             seed=seed,
-                                                             ...)
+                out_model <- .stan_laplace(object@stanmodel_map, data=this_data,
+                                           draws=niters,
+                                           init=init_vals[1],
+                                           num_threads=ncores,
+                                           refresh=this_data$id_refresh,
+                                           seed=seed,
+                                           ...)
                 
             }
             
@@ -522,6 +524,7 @@ setMethod('id_model',signature(object='idealdata'),
           function(object,fixtype='vb',model_type=NULL,this_data=NULL,
                    restrict_ind_high=NULL,
                    restrict_ind_low=NULL,
+                   restrict_ind_dim=NULL,
                    num_restrict_high=NULL,
                    num_restrict_low=NULL,
                    fix_high=NULL,
@@ -621,14 +624,31 @@ setMethod('id_model',signature(object='idealdata'),
                   }
                   
                 }
-                
+
               }
-              
+
+              # a person or item can't be pinned both high and low (compared as the
+              # indices that go to Stan)
+              both <- as.integer(restrict_ind_high) %in% as.integer(restrict_ind_low)
+              if(any(both)) {
+                stop("The same ",
+                     if(const_type=="items") "item" else if(use_groups) "group" else "person",
+                     " can't be in both restrict_ind_high and restrict_ind_low: ",
+                     paste(as.character(restrict_ind_high[both]), collapse=", "), ".", call.=FALSE)
+              }
+
               object@restrict_num_high <- fix_high
               object@restrict_num_low <- fix_low
               object@restrict_ind_high <- restrict_ind_high
               object@restrict_ind_low <- restrict_ind_low
               object@constraint_type <- const_type
+              object@restrict_data$restrict_ind_dim <- .id_dim_prefix(object, restrict_ind_dim,
+                                                                       num_dim=this_data$D,
+                                                                       const_type=const_type,
+                                                                       use_groups=use_groups,
+                                                                       restrict_ind_high=restrict_ind_high,
+                                                                       restrict_ind_low=restrict_ind_low,
+                                                                       fix_high=fix_high)
               
               
             }
@@ -645,7 +665,8 @@ setMethod('id_model',signature(object='idealdata'),
 #'
 #' @param object An \code{idealstan} object fitted by \code{\link{id_estimate}}
 #' @param pars Either \code{'ideal_pts'} for person ideal points,
-#' \code{'items'} for items/bills difficulty and discrimination parameters,
+#' \code{'items'} for items/bills difficulty and discrimination parameters
+#' (with more than one dimension, both get a \code{Dimension} column),
 #' \code{'discrim_corr'} for the correlation of observed and missingness
 #' discriminations (models fit with \code{discrim_corr=TRUE} in \code{\link{id_estimate}}),
 #' and \code{'all'} for all parameters in the model, including incidental parameters.
@@ -658,10 +679,14 @@ setMethod('id_model',signature(object='idealdata'),
 #' @param use_chain ID of a specific MCMC chain to use. Default (NULL) is all the chains
 #' and is recommended.
 #' @param cores Number of cores to use for parallel processing when summarizing
-#' item parameters. Defaults to 1 (no parallelization). Values greater than 1 use
-#' \code{parallel::mclapply} for faster computation with many items. Note that
-#' parallelization only works on Unix-like systems (Linux, macOS); on Windows,
-#' this parameter is ignored and single-core processing is used.
+#' item parameters, which can help with many items. Defaults to 1 (no parallelization).
+#' The work runs in parallel through the \pkg{future} package: with more than one
+#' core and no plan set, a \code{future::multisession} plan with that many
+#' workers (separate R sessions, which work everywhere, including Windows,
+#' RStudio and Positron). To use another backend, set it with
+#' \code{future::plan()} before calling, for example
+#' \code{future::plan(future::multicore, workers = 4)}; that plan is then used
+#' whatever the number of cores.
 #' @return A \code{\link[dplyr]{tibble}} data frame with parameters as rows and descriptive statistics as columns
 #' @examples
 #' \donttest{
@@ -688,37 +713,22 @@ setMethod('summary',signature(object='idealstan'),
                     tibble.print_min=100)
 
 
+            if(pars=='ideal_pts' && .num_dim(object) > 1) {
+
+              # one block of rows per dimension
+              out <- lapply(seq_len(.num_dim(object)), function(d) {
+                ideal_pts <- .summary_ideal_pts(object, high_limit=high_limit, low_limit=low_limit,
+                                                aggregated=aggregated, use_chain=use_chain, dim=d)
+                mutate(ideal_pts, Dimension=d, .after=Time_Point)
+              })
+
+              return(bind_rows(out))
+
+            }
+
             if(pars=='ideal_pts') {
-              ideal_pts <- .prepare_legis_data(object,
-                                               high_limit=high_limit,
-                                               low_limit=low_limit,
-                                               aggregated=aggregated,
-                                               use_chain=use_chain)
-              if(!("time_id" %in% names(ideal_pts))) {
-                ideal_pts$time_id=1
-              }
-              if(aggregated) {
-                ideal_pts <- select(ideal_pts,
-                                    Person=person_id,
-                                    Group=group_id,
-                                    Time_Point=time_id,
-                                    `Low Posterior Interval`=low_pt,
-                                    `Posterior Median`=median_pt,
-                                    `High Posterior Interval`=high_pt,
-                                    `Parameter Name`=legis)
-              } else {
-                # add in iteration numbers
-                ideal_pts <- group_by(ideal_pts,person_id,time_id) %>% 
-                  mutate(Iteration=1:n())
-                ideal_pts <- select(ideal_pts,
-                                    Person=person_id,
-                                    Group=group_id,
-                                    Time_Point=time_id,
-                                    Ideal_Points=ideal_pts,
-                                    Iteration,
-                                    `Parameter Name`=legis)
-              }
-              return(ideal_pts)
+              return(.summary_ideal_pts(object, high_limit=high_limit, low_limit=low_limit,
+                                        aggregated=aggregated, use_chain=use_chain))
             }
             
             if(pars=='items') {
@@ -726,16 +736,15 @@ setMethod('summary',signature(object='idealstan'),
               # a bit trickier with item points
               item_plot <- levels(object@score_data@score_matrix$item_id)
 
-              # Use parallel processing if cores > 1 and on Unix-like system
-              if(cores > 1 && .Platform$OS.type == "unix") {
-                apply_func <- function(...) parallel::mclapply(..., mc.cores = cores)
-              } else {
-                apply_func <- lapply
-              }
+              # in parallel through future if asked (see .id_lapply); the workers
+              # get a copy of the fit with only the item parameters' draws
+              in_parallel <- cores > 1 || !inherits(future::plan(), "sequential")
+              item_object <- if(in_parallel) .light_item_object(object) else object
+              apply_func <- function(...) .id_lapply(..., cores=cores)
 
               if(object@model_type %in% c(1,2,7,8,9,10,11,12,15,16,17,18) || (object@model_type>6 && object@model_type<13)) {
                 # binary models and continuous
-                item_points <- apply_func(item_plot,.item_plot_binary,object=object,
+                item_points <- apply_func(item_plot,.item_plot_binary,object=item_object,
                                       low_limit=low_limit,
                                       high_limit=high_limit,
                                       all=TRUE,
@@ -743,7 +752,7 @@ setMethod('summary',signature(object='idealstan'),
                                       use_chain=use_chain) %>% bind_rows()
               } else if(object@model_type %in% c(3,4)) {
                 # rating scale
-                item_points <- apply_func(item_plot,.item_plot_ord_rs,object=object,
+                item_points <- apply_func(item_plot,.item_plot_ord_rs,object=item_object,
                                       low_limit=low_limit,
                                       high_limit=high_limit,
                                       all=TRUE,
@@ -751,7 +760,7 @@ setMethod('summary',signature(object='idealstan'),
                                       use_chain=use_chain) %>% bind_rows()
               } else if(object@model_type %in% c(5,6)) {
                 # grm
-                item_points <- apply_func(item_plot,.item_plot_ord_grm,object=object,
+                item_points <- apply_func(item_plot,.item_plot_ord_grm,object=item_object,
                                       low_limit=low_limit,
                                       high_limit=high_limit,
                                       all=TRUE,
@@ -759,13 +768,20 @@ setMethod('summary',signature(object='idealstan'),
                                       use_chain=use_chain) %>% bind_rows()
               } else if(object@model_type %in% c(13,14)) {
                 # latent space
-                item_points <- apply_func(item_plot,.item_plot_ls,object=object,
+                item_points <- apply_func(item_plot,.item_plot_ls,object=item_object,
                                       low_limit=low_limit,
                                       high_limit=high_limit,
                                       all=TRUE,
                                       aggregated=aggregated,
                                       use_chain=use_chain) %>% bind_rows()
               }
+
+              if(.num_dim(object) > 1) {
+                item_points <- .item_extra_dims(object, item_points, high_limit=high_limit,
+                                                low_limit=low_limit, aggregated=aggregated,
+                                                use_chain=use_chain)
+              }
+
               return(item_points)
             }
 
@@ -804,25 +820,31 @@ setMethod('summary',signature(object='idealstan'),
                                    discrim_reg_cov='sigma_reg_x',
                                    discrim_infl_cov='sigma_abs_x')
               
-              to_sum <- object@stan_samples$draws(param_name)
-              
               # reset names of parameters
               new_names <- switch(pars,person_cov=object@score_data@person_cov,
-                                  discrim_reg=object@score_data@item_cov,
-                                  discrim_abs=object@score_data@item_cov_miss)
-              
-              attributes(to_sum)$dimnames$variable <- new_names
-              
+                                  discrim_reg_cov=object@score_data@item_cov,
+                                  discrim_infl_cov=object@score_data@item_cov_miss)
+
               if(!aggregated) {
+                to_sum <- object@stan_samples$draws(param_name)
+                attributes(to_sum)$dimnames$variable <- new_names
                 return(to_sum)
-              } else {
-                out_d <- tibble(Covariate=new_names,
-                                    `Posterior Median`=apply(to_sum,3,median),
-                                    `Posterior High Interval`=apply(to_sum,3,quantile,high_limit),
-                                    `Posterior Low Interval`=apply(to_sum,3,quantile,low_limit),
-                                    Parameter=param_name)
-                return(out_d)
               }
+
+              # one row per covariate (and per dimension with more than one)
+              out_d <- lapply(seq_len(.num_dim(object)), function(d) {
+                to_sum <- unclass(as_draws_matrix(.dim_draws(object, param_name, d)))
+                tibble(Covariate=new_names,
+                       Dimension=d,
+                       `Posterior Median`=apply(to_sum,2,median),
+                       `Posterior High Interval`=apply(to_sum,2,quantile,high_limit),
+                       `Posterior Low Interval`=apply(to_sum,2,quantile,low_limit),
+                       Parameter=if(d == 1) param_name else paste0(param_name, "_d"))
+              }) %>% bind_rows()
+
+              if(.num_dim(object) == 1) out_d$Dimension <- NULL
+
+              return(out_d)
               
             }
             
@@ -874,6 +896,9 @@ setGeneric('id_extract',signature='object',
 #' \code{'obs_diff'} for non-inflated item (bill) difficulty scores,
 #' \code{'miss_discrim'} for inflated item (bill) discrimination scores,
 #' and \code{'miss_diff'} for inflated item (bill) difficulty scores.
+#' With more than one dimension, \code{'persons'}, \code{'obs_discrim'} and
+#' \code{'miss_discrim'} also return the parameters of dimensions 2 to D
+#' (\code{L_full_d}, \code{sigma_reg_d} and \code{sigma_abs_d}).
 #' @param ... Any additional arguments passed on to the \code{\link[rstan]{extract}} function.
 #' @examples
 #' \donttest{
@@ -912,14 +937,22 @@ setGeneric('launch_shinystan',signature='object',
 
 #' Function to Launch Shinystan with an \code{idealstan} Object
 #' 
-#' This wrapper will pull the \code{rstan} samples out of a fitted \code{idealstan} model and then launch
+#' This wrapper will pull the posterior draws out of a fitted \code{idealstan} model and then launch
 #' \code{\link[shinystan]{launch_shinystan}}. This function is useful for examining convergence statistics of the 
-#' underlying MCMC sampling.
+#' underlying MCMC sampling. It works with models fitted with either backend ('cmdstanr' or
+#' 'stanr'). Models fitted with \code{use_method="pathfinder"} or \code{"laplace"} have no
+#' sampler diagnostics, so only their draws are shown.
 #' 
 #' @seealso \code{\link[shinystan]{shinystan}}
 #' @param object A fitted \code{idealstan} object
-#' @param pars A character vector of parameters to select from the underlying \code{rstan} model object
-#' @param ... Other parameters passed on to \code{\link[shinystan]{shinystan}}
+#' @param pars A character vector of the parameters to show. The default shows the ideal
+#' points, the discriminations and difficulties of the items, and, for ordinal models, the
+#' cutpoints (\code{'steps_votes'} and \code{'steps_votes_grm'} select the cutpoints of
+#' every ordinal model type). \code{NULL} shows every parameter, which can be slow for large
+#' models.
+#' @param ... Other parameters passed on to \code{\link[shinystan]{launch_shinystan}} and
+#' from there to \code{shiny::runApp()}, such as \code{port}. Whether a browser is
+#' opened is set with \code{options(shiny.launch.browser = )}.
 #' @examples
 #' \donttest{
 #' data('senate114')
@@ -946,11 +979,13 @@ setMethod(launch_shinystan,signature(object='idealstan'),
                                  "B_int_free",
                                  'steps_votes',
                                  'steps_votes_grm'),...) {
-            if(requireNamespace("shinystan", quietly = FALSE) && packageDescription("shinystan")$Version=="3.0.0") {
-              shinystan::launch_shinystan(object@stan_samples,...)
-            } else {
-              stop("You need to install version 3.0.0 of package shinystan. To do so, use remotes::install_github('stan-dev/shinystan', ref='v3-alpha') ")
+            if(!requireNamespace("shinystan", quietly = TRUE) ||
+               utils::packageVersion("shinystan") < "2.6.0") {
+              stop("launch_shinystan() needs version 2.6.0 or later of package shinystan. ",
+                   "To install it, use install.packages('shinystan').", call.=FALSE)
             }
+
+            shinystan::launch_shinystan(.as_shinystan(object, pars), ...)
             
           })
 
@@ -1023,6 +1058,13 @@ setGeneric('id_me',
 #' Defaults to 100. Use option "all" to use all available MCMC draws.
 #' @param cores The total number of cores to use when calculating the marginal effects.
 #' Defaults to 1.
+#' The work runs in parallel through the \pkg{future} package: with more than one
+#' core and no plan set, a \code{future::multisession} plan with that many
+#' workers (separate R sessions, which work everywhere, including Windows,
+#' RStudio and Positron). To use another backend, set it with
+#' \code{future::plan()} before calling, for example
+#' \code{future::plan(future::multicore, workers = 4)}; that plan is then used
+#' whatever the number of cores.
 #' @param lb The quantile for the lower bound of the aggregated effects (default is 0.025 for a 95% interval)
 #' @param upb The quantile for the upper bound of the aggregated effects (default is 0.975 for a 95% interval)
 #' @param eps Parameter for numerical differentiation (usually does not need to be changed)

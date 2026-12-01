@@ -1,5 +1,19 @@
 project:
   type: website
+  output-dir: ../docs/
+  # Package_Introduction_Short.qmd is the package's vignette. The website has the
+  # full version, Package_Introduction.qmd, instead.
+  render:
+    - "*.qmd"
+    - "*.md"
+    - "!vignettes/Package_Introduction_Short.qmd"
+
+# The articles fit models with MCMC, so a page's code is only run again when its
+# source changes. Render with altdoc::render_docs(freeze = TRUE) to keep these
+# results (in _quarto/_freeze/); render_docs() without it deletes them and runs
+# everything again.
+execute:
+  freeze: auto
 
 website:
   title: "$ALTDOC_PACKAGE_NAME"
@@ -13,8 +27,15 @@ website:
     collapse-level: 1
     contents:
       - text: Home
-        file: index.qmd
-      - section: $ALTDOC_VIGNETTE_BLOCK
+        file: index.md
+      # Listed here rather than with $ALTDOC_VIGNETTE_BLOCK, which lists every
+      # .qmd in vignettes/, including Package_Introduction_Short.qmd. Add new
+      # articles to this list.
+      - section: Articles
+        contents:
+          - vignettes/Package_Introduction.qmd
+          - vignettes/Time_Series.qmd
+          - vignettes/Multidimensional.qmd
       - section: $ALTDOC_MAN_BLOCK
       - text: News
         file: $ALTDOC_NEWS

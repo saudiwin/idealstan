@@ -41,3 +41,19 @@ model-172a441fafb42.stan
 # compiled Stan models (built locally by cmdstanr)
 inst/stan_files/irt_standard_map
 inst/stan_files/sim_gp
+
+# compiled Stan models (built locally by stanr)
+inst/stan_files/.*.so
+inst/stan_files/.*.dll
+
+/.quarto/
+**/*.quarto_ipynb
+
+# the package website (altdoc): its rendered pages, and Quarto's saved results of
+# the articles' code (see altdoc/quarto_website.yml)
+!docs/**/*.js
+!docs/**/*.css
+!docs/**/*.png
+!docs/**/*.woff
+!docs/**/*.woff2
+!_quarto/_freeze/**

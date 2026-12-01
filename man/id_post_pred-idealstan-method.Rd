@@ -8,7 +8,7 @@
   object,
   newdata = NULL,
   draws = 100,
-  output = "observed",
+  output = NULL,
   type = "predict",
   covar = "person",
   sample_scores = NULL,
@@ -30,9 +30,13 @@ covariates on to items.}
 \item{draws}{The number of draws to use from the total number of posterior draws (default is 100). Set to "all" to use all draws in the chains.
 For reproducibility, you can also pass a vector of specific draws to use.}
 
-\item{output}{If the model has an unbounded outcome (Poisson, continuous, etc.), then
-specify whether to show the \code{'observed'} data (the default) or the binary
-output \code{'missing'} showing whether an observation was predicted as missing or not}
+\item{output}{Which outcomes to predict: \code{'observed'} (the outcome, predicted for
+every observation as if it were observed), \code{'missing'} (1 if an observation is
+predicted to be missing and 0 if not, for models with missing-data inflation) or
+\code{'all'} (the outcome, with the predicted missing values of models with missing-data
+inflation coded as in the data, as an extra category; discrete outcomes only).
+The default (\code{NULL}) is \code{'all'} for binary and ordinal outcomes and \code{'observed'}
+for the other outcomes.}
 
 \item{type}{Whether to produce posterior predictive values (\code{'predict'}, the default),
 the posterior expected (average) values (\code{'epred'}),
@@ -57,8 +61,15 @@ function.}
 \item{pred_outcome}{In the case of ordinal responses, the number of the category to
 predict. Defaults to top category.}
 
-\item{use_cores}{Number of cores to use for multicore parallel processing with
-the base R \code{parallel} package}
+\item{use_cores}{Number of cores to use for computing the predictions of the
+items in parallel. Defaults to 1 (no parallelization).
+The work runs in parallel through the \pkg{future} package: with more than one
+core and no plan set, a \code{future::multisession} plan with that many
+workers (separate R sessions, which work everywhere, including Windows,
+RStudio and Positron). To use another backend, set it with
+\code{future::plan()} before calling, for example
+\code{future::plan(future::multicore, workers = 4)}; that plan is then used
+whatever the number of cores.}
 
 \item{use_chain}{ID of MCMC chain to use rather than all chains (the default).}
 

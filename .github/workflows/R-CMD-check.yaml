@@ -36,9 +36,11 @@ jobs:
         with:
           use-public-rspm: true
       
-      - name: Add cmdstanr repo
+      # cmdstanr and stanr are not on CRAN. pak reads only options(repos), not
+      # Additional_repositories in DESCRIPTION, so both r-universes are added here
+      - name: Add cmdstanr and stanr repos
         run: |
-          writeLines('options(repos = c(cmdstanr = "https://stan-dev.r-universe.dev", getOption(\"repos\")))', file("~/.Rprofile", "ab"))
+          writeLines('options(repos = c(cmdstanr = "https://stan-dev.r-universe.dev", stanr = "https://andrjohns.r-universe.dev", getOption(\"repos\")))', file("~/.Rprofile", "ab"))
         shell: Rscript {0}
       
       - name: Install cmdstanr
@@ -58,7 +60,13 @@ jobs:
           extra-packages: any::rcmdcheck
           needs: check
 
+      # On Windows, the R that quarto starts to render the vignette reads the
+      # profiles callr writes for R CMD build, which drop the temporary library
+      # the package was installed into ("there is no package called 'idealstan'").
+      # These arguments make it skip them, as it already does on Linux and macOS.
       - uses: r-lib/actions/check-r-package@v2
+        env:
+          QUARTO_KNITR_RSCRIPT_ARGS: --no-site-file,--no-init-file
         with:
           upload-snapshots: true
           build_args: 'c("--no-manual")'

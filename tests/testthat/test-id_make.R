@@ -65,6 +65,25 @@ test_that("id_make handles group_id parameter", {
   expect_s4_class(result, "idealdata")
 })
 
+test_that("id_make keeps the group labels", {
+  test_data <- data.frame(
+    person_id = rep(1:10, each = 5),
+    item_id = rep(1:5, times = 10),
+    party = factor(rep(c("R", "D"), each = 25), levels = c("R", "D")),
+    outcome = rep(c(0, 1), 25)
+  )
+
+  result <- id_make(test_data, outcome_disc = "outcome", person_id = "person_id",
+                    item_id = "item_id", group_id = "party")
+  expect_equal(levels(result@score_matrix$group_id), c("R", "D"))
+  expect_equal(as.character(result@score_matrix$group_id), as.character(test_data$party))
+
+  # without a group column, everyone is in one group
+  result <- id_make(test_data, outcome_disc = "outcome", person_id = "person_id",
+                    item_id = "item_id")
+  expect_equal(levels(result@score_matrix$group_id), "1")
+})
+
 # Input validation tests ----
 
 test_that("id_make handles default column names gracefully", {

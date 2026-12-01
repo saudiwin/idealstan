@@ -1,6 +1,5 @@
+## Function to compare two fitted idealstan models by plotting ideal points. Assumes that underlying data is the same for both models. {.unnumbered}
 
-Function to compare two fitted idealstan models by plotting ideal points. Assumes that underlying data
-is the same for both models.
 
 ### Description
 
@@ -28,47 +27,71 @@ is the same for both models.
 
 ### Arguments
 
-<table>
-<tr><td style = "white-space: nowrap; font-family: monospace; vertical-align: top"><code id="model1">model1</code></td>
+<table role = "presentation">
+<tr><td style = "white-space: collapse; font-family: monospace; vertical-align: top"><code id="model1">model1</code></td>
 <td>
 The first model to compare
 </td></tr>
-<tr><td style = "white-space: nowrap; font-family: monospace; vertical-align: top"><code id="model2">model2</code></td>
+<tr><td style = "white-space: collapse; font-family: monospace; vertical-align: top"><code id="model2">model2</code></td>
 <td>
 The second model to compare
 </td></tr>
-<tr><td style = "white-space: nowrap; font-family: monospace; vertical-align: top"><code id="scale_flip">scale_flip</code></td>
+<tr><td style = "white-space: collapse; font-family: monospace; vertical-align: top"><code id="scale_flip">scale_flip</code></td>
 <td>
 This parameter is set to true if you have two models that are reflected around the ideal point axis. This can happen as a result of identification and is harmless.
 </td></tr>
-<tr><td style = "white-space: nowrap; font-family: monospace; vertical-align: top"><code id="return_data">return_data</code></td>
+<tr><td style = "white-space: collapse; font-family: monospace; vertical-align: top"><code id="return_data">return_data</code></td>
 <td>
 Whether to return the underlying data
 </td></tr>
-<tr><td style = "white-space: nowrap; font-family: monospace; vertical-align: top"><code id="labels">labels</code></td>
+<tr><td style = "white-space: collapse; font-family: monospace; vertical-align: top"><code id="labels">labels</code></td>
 <td>
 <code>TRUE</code> or <code>FALSE</code>, whether to use labels for points
 </td></tr>
-<tr><td style = "white-space: nowrap; font-family: monospace; vertical-align: top"><code id="hjust">hjust</code></td>
+<tr><td style = "white-space: collapse; font-family: monospace; vertical-align: top"><code id="hjust">hjust</code></td>
 <td>
 The horizontal adjustment of point labels
 </td></tr>
-<tr><td style = "white-space: nowrap; font-family: monospace; vertical-align: top"><code id="palette">palette</code></td>
+<tr><td style = "white-space: collapse; font-family: monospace; vertical-align: top"><code id="palette">palette</code></td>
 <td>
 <code>colorbrewer</code> palette name
 </td></tr>
-<tr><td style = "white-space: nowrap; font-family: monospace; vertical-align: top"><code id="color_direction">color_direction</code></td>
+<tr><td style = "white-space: collapse; font-family: monospace; vertical-align: top"><code id="color_direction">color_direction</code></td>
 <td>
 Whether to reverse the color scale
 </td></tr>
-<tr><td style = "white-space: nowrap; font-family: monospace; vertical-align: top"><code id="text_size_label">text_size_label</code></td>
+<tr><td style = "white-space: collapse; font-family: monospace; vertical-align: top"><code id="text_size_label">text_size_label</code></td>
 <td>
 Size of point labels
 </td></tr>
-<tr><td style = "white-space: nowrap; font-family: monospace; vertical-align: top"><code id="rescale">rescale</code></td>
+<tr><td style = "white-space: collapse; font-family: monospace; vertical-align: top"><code id="rescale">rescale</code></td>
 <td>
-Whether to rescale the estimates from two models so they will match regardless of arbitrary scale shifts in the 
+Whether to rescale the estimates from two models so they will match regardless of arbitrary scale shifts in the
 ideal points
 </td></tr>
 </table>
 
+
+### Value
+
+A <code>ggplot2</code> object comparing ideal points across two <code>idealstan</code> models. If
+<code>return_data=TRUE</code>, a list with elements <code>plot</code> and <code>data</code>.
+
+
+
+### Examples
+```{r, warning=FALSE, message=FALSE, eval=TRUE}
+library("idealstan")
+
+
+# Fit the same data under two different model types and compare ideal points
+sim <- id_sim_gen()
+est1 <- id_estimate(sim, model_type=1, fixtype='vb_full',
+                    use_method="pathfinder", nchains=2, ncores=2)
+est2 <- id_estimate(sim, model_type=2, fixtype='vb_full',
+                    use_method="pathfinder", nchains=2, ncores=2)
+id_plot_compare(est1, est2)
+
+
+
+```

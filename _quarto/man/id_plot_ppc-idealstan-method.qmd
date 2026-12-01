@@ -1,10 +1,9 @@
-
 ## Plot Posterior Predictive Distribution for <code>idealstan</code> Objects {.unnumbered}
 
 
 ### Description
 
-This function is the actual method for generating posterior distributions 
+This function is the actual method for generating posterior distributions
 from a fitted <code>idealstan</code> model.
 
 
@@ -29,83 +28,110 @@ id_plot_ppc(
 
 ### Arguments
 
-<table>
-<tr><td style = "white-space: nowrap; font-family: monospace; vertical-align: top"><code id="object">object</code></td>
+<table role = "presentation">
+<tr><td style = "white-space: collapse; font-family: monospace; vertical-align: top"><code id="object">object</code></td>
 <td>
 A fitted idealstan object
 </td></tr>
-<tr><td style = "white-space: nowrap; font-family: monospace; vertical-align: top"><code id="ppc_pred">ppc_pred</code></td>
+<tr><td style = "white-space: collapse; font-family: monospace; vertical-align: top"><code id="ppc_pred">ppc_pred</code></td>
 <td>
-The output of the <code>id_post_pred</code> function on a fitted idealstan object
+The output of the <code>id_post_pred()</code> function on a fitted idealstan object
 </td></tr>
-<tr><td style = "white-space: nowrap; font-family: monospace; vertical-align: top"><code id="group">group</code></td>
+<tr><td style = "white-space: collapse; font-family: monospace; vertical-align: top"><code id="group">group</code></td>
 <td>
-A character vector of the person or group IDs 
-over which to subset the predictive distribution
+A character vector of the person or group IDs
+over which to subset the predictive distribution. Each person or group gets
+its own panel.
 </td></tr>
-<tr><td style = "white-space: nowrap; font-family: monospace; vertical-align: top"><code id="item">item</code></td>
+<tr><td style = "white-space: collapse; font-family: monospace; vertical-align: top"><code id="item">item</code></td>
 <td>
 A character vector of the item IDs
 over which to subset the predictive distribution
 </td></tr>
-<tr><td style = "white-space: nowrap; font-family: monospace; vertical-align: top"><code id="combine_item">combine_item</code></td>
+<tr><td style = "white-space: collapse; font-family: monospace; vertical-align: top"><code id="combine_item">combine_item</code></td>
 <td>
 Whether to combine all items together (TRUE) or create one plot for each item (FALSE)
 </td></tr>
-<tr><td style = "white-space: nowrap; font-family: monospace; vertical-align: top"><code id="type">type</code></td>
+<tr><td style = "white-space: collapse; font-family: monospace; vertical-align: top"><code id="type">type</code></td>
 <td>
 Whether to plot &quot;continuous&quot; or &quot;discrete&quot; responses
 </td></tr>
-<tr><td style = "white-space: nowrap; font-family: monospace; vertical-align: top"><code id="which_mod">which_mod</code></td>
+<tr><td style = "white-space: collapse; font-family: monospace; vertical-align: top"><code id="which_mod">which_mod</code></td>
 <td>
-If you are producing one plot aggregating data across multiple items and 
+If you are producing one plot aggregating data across multiple items and
 you have different item distributions,
 then you need to specify the item type number to plot (see function documentation in
-<code>id_estimate</code>).
+<code>id_estimate()</code>).
 </td></tr>
-<tr><td style = "white-space: nowrap; font-family: monospace; vertical-align: top"><code id="prompt_plot">prompt_plot</code></td>
+<tr><td style = "white-space: collapse; font-family: monospace; vertical-align: top"><code id="prompt_plot">prompt_plot</code></td>
 <td>
-Whether to expect a user prompt for each plot if multiple plots 
+Whether to expect a user prompt for each plot if multiple plots
 are produced (defaults to TRUE)
-If NULL (default), will use the type specified in the data. 
+If NULL (default), will use the type specified in the data.
 However, if both continuous and discrete items are present, will
 throw an error if NULL.
 </td></tr>
-<tr><td style = "white-space: nowrap; font-family: monospace; vertical-align: top"><code id="observed_only">observed_only</code></td>
+<tr><td style = "white-space: collapse; font-family: monospace; vertical-align: top"><code id="observed_only">observed_only</code></td>
 <td>
-If the outcome is discrete and has missing data inflation, 
-set to TRUE to only see the observed responses in the plot or FALSE to see all of the
-responses (missing data category will be the largest).
+If the outcome is discrete and has missing data inflation,
+the default predictions of <code>id_post_pred()</code> (<code>output='all'</code>) show the missing
+values as their own category (often the largest). To see only the observed
+responses, make the predictions with <code>id_post_pred(..., output='observed')</code>:
+<code>observed_only=TRUE</code> then makes sure that they are, and gives an error for
+predictions that include the missing category.
 </td></tr>
-<tr><td style = "white-space: nowrap; font-family: monospace; vertical-align: top"><code id="...">...</code></td>
+<tr><td style = "white-space: collapse; font-family: monospace; vertical-align: top"><code id="...">...</code></td>
 <td>
-Other arguments passed on to <code>ppc_bars</code>
+Other arguments passed on to <code>bayesplot::ppc_bars()</code>
 </td></tr>
 </table>
 
 
 ### Details
 
-This function is a wrapper around <code>ppc_bars</code>,
-<code>ppc_dens_overlay</code> and 
-<code>ppc_violin_grouped</code> that plots the posterior predictive distribution
-derived from <code>id_post_pred</code> against the original data. 
+This function is a wrapper around <code>bayesplot::ppc_bars()</code>,
+<code>bayesplot::ppc_dens_overlay()</code> and
+<code>bayesplot::ppc_violin_grouped()</code> that plots the posterior predictive distribution
+derived from <code>id_post_pred()</code> against the original data.
 Because <code>idealstan</code> allows for different distributions for each item,
-this function can either produce one predictive distribution for all items 
-(the default) or it can produce one distribution for each item 
-(set <code>combine_item</code> to <code>FALSE</code>). The latter is helpful if you have mixed 
-distributions between items, such as continuous and dichotomous values. 
-You can also subset the 
+this function can either produce one predictive distribution for all items
+(the default) or it can produce one distribution for each item
+(set <code>combine_item</code> to <code>FALSE</code>). The latter is helpful if you have mixed
+distributions between items, such as continuous and dichotomous values.
+You can also subset the
 posterior predictions over
-legislators/persons or
-bills/item sby specifying the ID of each in the original data as a character vector. 
-Only persons or items can be specified,
-not both.
+legislators/persons and
+bills/items by specifying the ID of each in the original data as a character vector.
 
-If you specify a value for <code>group</code> that is either a person ID or a group ID 
-(depending on whether a person or group-level model was fit), then you can see the 
+If you specify a value for <code>group</code> that is either a person ID or a group ID
+(depending on whether a person or group-level model was fit), then you can see the
 posterior distributions for those specific persons. Similarly, if an item ID is passed
 to <code>item</code>, you can see how well the model predictions compare to the true values
 for that specific item.
 
 
+
+### Value
+
+A <code>ggplot2</code> object (from the <code>bayesplot</code> package) comparing observed and
+posterior-predicted outcome distributions. If <code>combine_item=FALSE</code>, the plots
+are printed one at a time and a list of them, one per item, is returned invisibly.
+
+
+
+### Examples
+```{r, warning=FALSE, message=FALSE, eval=TRUE}
+library("idealstan")
+
+
+sim <- id_sim_gen()
+est <- id_estimate(sim, model_type=1, fixtype='vb_full',
+                   use_method="pathfinder", nchains=2, ncores=2)
+ppc <- id_post_pred(est, draws=50)
+id_plot_ppc(est, ppc_pred=ppc)
+# per-item plots
+id_plot_ppc(est, ppc_pred=ppc, combine_item=FALSE, prompt_plot=FALSE)
+
+
+
+```

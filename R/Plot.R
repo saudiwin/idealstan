@@ -41,6 +41,8 @@
 #' @param hpd_limit The greatest absolute difference in high-posterior density interval shown for any point. Useful for excluding imprecisely estimated persons/legislators from the plot. Default is NULL if you don't want to exclude any.
 #' @param sample_persons If you don't want to use the full number of persons/legislators from the model, enter a proportion (between 0 and 1) to select
 #'  only a fraction of the persons/legislators.
+#' @param dim For models with more than one dimension (`num_dim` in [id_estimate()]), which
+#' dimension to plot. Default is 1.
 #' @param ... Other options passed on to plotting function, currently ignored
 #' @import ggplot2
 #' @import lazyeval
@@ -55,6 +57,10 @@
 #' \donttest{
 #'
 #' # First create data and run a model
+#' 
+#' # absences become missing values, and the votes 0 (No) and 1 (Yes)
+#' senate114$cast_code <- ifelse(senate114$cast_code=="Absent", NA,
+#'                               as.integer(senate114$cast_code) - 1L)
 #' 
 #' to_idealstan <-   id_make(score_data = senate114,
 #' outcome_disc = 'cast_code',
@@ -90,8 +96,13 @@ id_plot_persons <- function(object,return_data=FALSE,
                        person_ci_alpha=0.2,
                        show_true=FALSE,group_color=TRUE,
                        hpd_limit=NULL,
-                       sample_persons=NULL,...) {
-  
+                       sample_persons=NULL,
+                       dim=1,...) {
+
+  if(!is.null(item_plot) && dim > 1) {
+    stop("item_plot shows item midpoints, which are only defined for dimension 1.", call.=FALSE)
+  }
+
   # Determine use_groups early for include/sample_persons logic
   if(inherits(object,'idealstan')) {
     use_groups_early <- object@use_groups
@@ -101,37 +112,8 @@ id_plot_persons <- function(object,return_data=FALSE,
   }
 
   if(!is.null(include)) {
-    if(use_groups_early) {
-      # Map original group labels to integer group_id for matching
-      obj_for_args <- if(inherits(object,'idealstan')) object else object[[1]]
-      func_args <- obj_for_args@score_data@func_args
-      if(!is.null(func_args$score_data) && !is.null(func_args$group_id)) {
-        orig_group_col <- func_args$group_id
-        if(orig_group_col %in% names(func_args$score_data)) {
-          orig_groups <- func_args$score_data[[orig_group_col]]
-          if(is.factor(orig_groups) || is.character(orig_groups)) {
-            group_mapping <- tibble(
-              group_id = as.integer(factor(orig_groups)),
-              group_label = as.character(orig_groups)
-            ) %>% distinct()
-            # Convert user-provided labels to integer group_ids
-            include_int <- group_mapping$group_id[group_mapping$group_label %in% include]
-            include <- which(unique(obj_for_args@score_data@score_matrix$group_id) %in% include_int)
-          } else {
-            include <- which(unique(obj_for_args@score_data@score_matrix$group_id) %in% include)
-          }
-        } else {
-          include <- which(unique(obj_for_args@score_data@score_matrix$group_id) %in% include)
-        }
-      } else {
-        obj_for_args <- if(inherits(object,'idealstan')) object else object[[1]]
-        include <- which(unique(obj_for_args@score_data@score_matrix$group_id) %in% include)
-      }
-    } else {
-      obj_for_args <- if(inherits(object,'idealstan')) object else object[[1]]
-      include <- which(unique(obj_for_args@score_data@score_matrix$person_id) %in% include)
-    }
-
+    include <- .include_index(if(inherits(object,'idealstan')) object else object[[1]],
+                              include)
   }
 
   if(!is.null(sample_persons)) {
@@ -144,13 +126,13 @@ id_plot_persons <- function(object,return_data=FALSE,
 
       to_sample <- sample(unique(obj_for_sample@score_data@score_matrix$group_id),
                           round(sample_persons*length(unique(obj_for_sample@score_data@score_matrix$group_id))))
-      include <-  which(obj_for_sample@score_data@score_matrix$group_id %in% to_sample)
+      include <- sort(as.numeric(to_sample))
 
     } else {
 
       to_sample <- sample(unique(obj_for_sample@score_data@score_matrix$person_id),
                           round(sample_persons*length(unique(obj_for_sample@score_data@score_matrix$person_id))))
-      include <-  which(obj_for_sample@score_data@score_matrix$person_id %in% to_sample)
+      include <- sort(as.numeric(to_sample))
 
     }
     
@@ -161,7 +143,8 @@ id_plot_persons <- function(object,return_data=FALSE,
     person_params <- .prepare_legis_data(object,
                                          high_limit=high_limit,
                                          low_limit=low_limit,include=include,
-                                         aggregated=TRUE)
+                                         aggregated=TRUE,
+                                         dim=dim)
     model_wrap <- FALSE
     use_groups <- object@use_groups
   } else {
@@ -170,7 +153,8 @@ id_plot_persons <- function(object,return_data=FALSE,
                             high_limit=high_limit,
                             low_limit=low_limit,
                             include=include,
-                            aggregated=TRUE) %>% 
+                            aggregated=TRUE,
+                            dim=dim) %>% 
       bind_rows(.id='Model')
     
     check_groups <- sapply(object,function(x) x@use_groups)
@@ -186,11 +170,6 @@ id_plot_persons <- function(object,return_data=FALSE,
     object <- object[[1]]
   }
 
-  
-  if(!is.null(include)) {
-    person_params <- filter(person_params, person_id %in% include)
-  }
-  
   if(group_color && !model_wrap) {
     groupc <- "group_id"
   } else if(!group_color && !model_wrap) {
@@ -215,7 +194,7 @@ id_plot_persons <- function(object,return_data=FALSE,
 
   if(show_true) {
 
-    true_vals <- tibble(true_vals=object@score_data@simul_data$true_person[,1]) %>% 
+    true_vals <- tibble(true_vals=.true_person(object@score_data@simul_data, dim)[,1]) %>% 
       slice(as.numeric(levels(person_params$person_id))) %>% 
       mutate(id_num=1:n())
     
@@ -230,6 +209,9 @@ id_plot_persons <- function(object,return_data=FALSE,
   # create item plot data
   
   if(!is.null(item_plot)) {
+    
+    # item IDs are matched to the labels in the data
+    item_plot <- as.character(item_plot)
     
     # loop over the item IDs and calculate midpoints and HPDs
     if(object@model_type %in% c(1,2,17,18) || (object@model_type>6 && object@model_type<13)) {
@@ -263,27 +245,8 @@ id_plot_persons <- function(object,return_data=FALSE,
                             labels=c(paste0(low_limit*100,'%'),
                                      paste0(high_limit*100,'%'))))
 
-    # Map numeric group_id back to original labels if available
-    func_args <- object@score_data@func_args
-    if(!is.null(func_args$score_data) && !is.null(func_args$group_id)) {
-      orig_group_col <- func_args$group_id
-      if(orig_group_col %in% names(func_args$score_data)) {
-        orig_groups <- func_args$score_data[[orig_group_col]]
-        if(is.factor(orig_groups) || is.character(orig_groups)) {
-          group_mapping <- tibble(
-            group_id = as.integer(factor(orig_groups)),
-            group_label = as.character(orig_groups)
-          ) %>% distinct()
-          item_points <- item_points %>%
-            left_join(group_mapping, by = "group_id") %>%
-            mutate(group_id = if_else(!is.na(group_label), group_label, as.character(group_id))) %>%
-            select(-group_label)
-        }
-      }
-    } else {
-      item_points <- mutate(item_points, group_id = as.character(group_id))
-    }
-    
+    item_points$group_id <- .group_label(item_points$group_id, object@score_data@func_args)
+
     person_params <- left_join(person_params,item_points,by=c('person_id'='person_id',
                                                               'group_id'='group_id'))
     # Choose a plot based on the user's options
@@ -427,6 +390,8 @@ id_plot_persons <- function(object,return_data=FALSE,
 #' @param ... Other options passed on to plotting function, currently ignored
 #' @return A \code{ggplot2} object showing person/legislator over-time variance in ideal points as a dot
 #'   plot with posterior intervals. If \code{return_data=TRUE}, a list with elements \code{plot} and \code{data}.
+#' @param dim For models with more than one dimension (`num_dim` in [id_estimate()]), which
+#' dimension to plot. Default is 1.
 #' @import ggplot2
 #' @import lazyeval
 #' @importFrom rlang parse_quo as_quosure
@@ -458,13 +423,15 @@ id_plot_legis_var <- function(object,return_data=FALSE,
                           person_labels=TRUE,
                           group_labels=FALSE,
                           person_ci_alpha=0.1,group_color=TRUE,
+                          dim=1,
                           ...) {
   
   person_params <- .prepare_legis_data(object,
                                        high_limit=high_limit,
                                        low_limit=low_limit,
                                        type='variance',
-                                       aggregated=TRUE)
+                                       aggregated=TRUE,
+                                       dim=dim)
   
   if(object@use_groups) {
     person_params$person_id <- person_params$group_id 
@@ -591,6 +558,8 @@ id_plot_legis_var <- function(object,return_data=FALSE,
 #' @param use_chain ID of MCMC chain to use rather than combining all chains. 
 #' Default is NULL which will use all chains and is recommended.
 #' @param ... Other options passed on to plotting function, currently ignored
+#' @param dim For models with more than one dimension (`num_dim` in [id_estimate()]), which
+#' dimension to plot. Default is 1.
 #' @return A \code{ggplot2} object showing dynamic person/legislator ideal points over time as a line
 #'   plot with posterior intervals. If \code{return_data=TRUE}, a list with elements \code{plot} and \code{data}.
 #' @importFrom gghighlight gghighlight
@@ -600,6 +569,10 @@ id_plot_legis_var <- function(object,return_data=FALSE,
 #' \donttest{
 #' 
 #' # First create data and run a model
+#' 
+#' # absences become missing values, and the votes 0 (No) and 1 (Yes)
+#' senate114$cast_code <- ifelse(senate114$cast_code=="Absent", NA,
+#'                               as.integer(senate114$cast_code) - 1L)
 #' 
 #' to_idealstan <-   id_make(score_data = senate114,
 #' outcome_disc = 'cast_code',
@@ -638,7 +611,13 @@ id_plot_persons_dyn <- function(object,return_data=FALSE,
                               hpd_limit=10,
                               sample_persons=NULL,
                               use_chain=NULL,
-                              add_cov=TRUE,...) {
+                              add_cov=TRUE,
+                              dim=1,...) {
+
+  if(!is.null(item_plot) && dim > 1) {
+    stop("item_plot shows item midpoints, which are only defined for dimension 1.", call.=FALSE)
+  }
+
   
   
   # prepare data
@@ -648,37 +627,7 @@ id_plot_persons_dyn <- function(object,return_data=FALSE,
   already_facet <- FALSE
   
   if(!is.null(include)) {
-    if(object@use_groups) {
-      # Map original group labels to integer group_id for matching
-      func_args <- object@score_data@func_args
-      if(!is.null(func_args$score_data) && !is.null(func_args$group_id)) {
-        orig_group_col <- func_args$group_id
-        if(orig_group_col %in% names(func_args$score_data)) {
-          orig_groups <- func_args$score_data[[orig_group_col]]
-          if(is.factor(orig_groups) || is.character(orig_groups)) {
-            group_mapping <- tibble(
-              group_id = as.integer(factor(orig_groups)),
-              group_label = as.character(orig_groups)
-            ) %>% distinct()
-            # Convert user-provided labels to integer group_ids
-            include_int <- group_mapping$group_id[group_mapping$group_label %in% include]
-            include <- which(unique(object@score_data@score_matrix$group_id) %in% include_int)
-          } else {
-            include <- which(unique(object@score_data@score_matrix$group_id) %in% include)
-          }
-        } else {
-          include <- which(unique(object@score_data@score_matrix$group_id) %in% include)
-        }
-      } else {
-        include <- which(unique(object@score_data@score_matrix$group_id) %in% include)
-      }
-    } else {
-      include <- which(unique(object@score_data@score_matrix$person_id) %in% include)
-    }
-
-    if(length(include)==0)
-      stop("You specified persons or groups that were not in the data. Please use the labels as you passed them to the id_make function.")
-    
+    include <- .include_index(object, include)
   }
   
     if(!is.null(sample_persons)) {
@@ -690,13 +639,13 @@ id_plot_persons_dyn <- function(object,return_data=FALSE,
         
         to_sample <- sample(unique(object@score_data@score_matrix$group_id),
                             round(sample_persons*length(unique(object@score_data@score_matrix$group_id))))
-        include <-  which(object@score_data@score_matrix$group_id %in% to_sample)
+        include <- sort(as.numeric(to_sample))
         
       } else {
         
         to_sample <- sample(unique(object@score_data@score_matrix$person_id),
                             round(sample_persons*length(unique(object@score_data@score_matrix$person_id))))
-        include <-  which(object@score_data@score_matrix$person_id %in% to_sample)
+        include <- sort(as.numeric(to_sample))
         
       }
 
@@ -709,7 +658,8 @@ id_plot_persons_dyn <- function(object,return_data=FALSE,
                                          sample_draws=plot_lines,
                                          include=include,
                                          add_cov=add_cov,
-                                         use_chain=use_chain,aggregated=TRUE)
+                                         use_chain=use_chain,aggregated=TRUE,
+                                         dim=dim)
     model_wrap <- FALSE
     use_groups <- object@use_groups
   } else {
@@ -718,7 +668,8 @@ id_plot_persons_dyn <- function(object,return_data=FALSE,
                             high_limit=high_limit,
                             low_limit=low_limit,
                             sample_draws=plot_lines,
-                            include=include,aggregated=TRUE) %>% 
+                            include=include,aggregated=TRUE,
+                            dim=dim) %>% 
       bind_rows(.id='Model')
     
     check_groups <- sapply(object,function(x) x@use_groups)
@@ -746,6 +697,9 @@ id_plot_persons_dyn <- function(object,return_data=FALSE,
   # create item plot data
   
   if(!is.null(item_plot)) {
+    
+    # item IDs are matched to the labels in the data
+    item_plot <- as.character(item_plot)
     
     # loop over the item IDs and calculate midpoints and HPDs
     if(object@model_type %in% c(1,2,17,18) || (object@model_type>6 && object@model_type<13)) {
@@ -779,26 +733,7 @@ id_plot_persons_dyn <- function(object,return_data=FALSE,
                             labels=c(paste0(low_limit*100,'%'),
                                      paste0(high_limit*100,'%'))))
 
-    # Map numeric group_id back to original labels if available
-    func_args <- object@score_data@func_args
-    if(!is.null(func_args$score_data) && !is.null(func_args$group_id)) {
-      orig_group_col <- func_args$group_id
-      if(orig_group_col %in% names(func_args$score_data)) {
-        orig_groups <- func_args$score_data[[orig_group_col]]
-        if(is.factor(orig_groups) || is.character(orig_groups)) {
-          group_mapping <- tibble(
-            group_id = as.integer(factor(orig_groups)),
-            group_label = as.character(orig_groups)
-          ) %>% distinct()
-          item_points <- item_points %>%
-            left_join(group_mapping, by = "group_id") %>%
-            mutate(group_id = if_else(!is.na(group_label), group_label, as.character(group_id))) %>%
-            select(-group_label)
-        }
-      }
-    } else {
-      item_points <- mutate(item_points, group_id = as.character(group_id))
-    }
+    item_points$group_id <- .group_label(item_points$group_id, object@score_data@func_args)
 
     person_params <- left_join(person_params,item_points,by=c('person_id'='person_id',
                                                               'group_id'='group_id'))
@@ -836,7 +771,7 @@ id_plot_persons_dyn <- function(object,return_data=FALSE,
   # allow the option of plotting "true" ideal points instead of estimated ones as lines
   if(!is.null(object@score_data@simul_data) && show_true) {
 
-    true_pts <- object@score_data@simul_data$true_person
+    true_pts <- .true_person(object@score_data@simul_data, dim)
     colnames(true_pts) <- c(as.character(1:ncol(true_pts)))
     true_pts <- as_tibble(true_pts, .name_repair = "minimal") %>% mutate(person_id=1:n()) %>% 
       gather(key = time_id,value=true_pt,-person_id) %>% 
@@ -1289,6 +1224,8 @@ id_plot_rhats <- function(obj) {
 #' `'discrim_infl_cov'` for bill/item discrimination parameters from inflated model.
 #' @return A `ggplot2` plot that can be further customized with `ggplot2` functions if need be.
 #' @param ... Additional argument passed on to `id_me`
+#' @param dim For models with more than one dimension, the dimension whose covariate
+#' effects to plot. Default is 1.
 #' @import svDialogs
 #' @importFrom stats as.formula
 #' @examples
@@ -1322,6 +1259,7 @@ id_plot_cov <- function(object,
                         upb=0.95,
                         facet_ncol=2,
                         cov_type='person_cov',
+                        dim=1,
                         ...) {
   
   # helper function for scale labels
@@ -1466,7 +1404,7 @@ id_plot_cov <- function(object,
                          discrim_reg_cov='sigma_reg_x',
                          discrim_infl_cov='sigma_abs_x')
     
-    to_plot <- object@stan_samples$draws(variables = param_name)
+    to_plot <- .dim_draws(object, param_name, dim)
     
     attr(to_plot,"dimnames")$variable <- switch(cov_type,
                                                 person_cov=object@score_data@person_cov,
@@ -1498,6 +1436,8 @@ id_plot_cov <- function(object,
 #' @param label_high The character label for the upper end of the latent scale
 #' @param label_low The character label for the lower end of the latent scale
 #' @param pred_outcome For discrete models with more than 2 categories, 
+#' @param dim For models with more than one dimension, the dimension whose covariate
+#' effects, AR(1) parameters and discriminations are used. Default is 1.
 #' or binary models with missing data, which outcome to predict. This should 
 #' be a character value that matches what the outcome was coded as in the data
 #' passed to [id_make()].
@@ -1541,12 +1481,15 @@ id_plot_irf <- function(object,
                         use_ci=TRUE,
                         high_quantile=0.95,
                         low_quantile=0.05,
-                        calc_varying=TRUE) {
+                        calc_varying=TRUE,
+                        dim=1) {
   
   # figure out which covariate to iterate over
   
   # determine which outcome to predict
   
+  m <- object@model_type
+
   if(is.null(pred_outcome)) {
     if(m %in% c(1,2,3,4,5,6,13,14)) {
       # ask user for predicted outcome
@@ -1589,7 +1532,7 @@ id_plot_irf <- function(object,
                                     title="Select at least one variable to compute IRFs. If you want to combine two variables, select two variables (but not more than two).")$res
   }
   
-  to_plot <- object@stan_samples$draws(variables=param_name)
+  to_plot <- .dim_draws(object, param_name, dim)
   
   attributes(to_plot)$dimnames$variable <- new_names
   
@@ -1603,7 +1546,7 @@ id_plot_irf <- function(object,
     all_ids <- unique(object@score_data@score_matrix$person_id)
   }
   
-  ar1 <- object@stan_samples$draws(variables="L_AR1") %>% as_draws_matrix
+  ar1 <- .dim_draws(object, "L_AR1", dim) %>% as_draws_matrix
   
   # keep some if user specifies
   if(!is.null(include)) {
@@ -1640,7 +1583,7 @@ id_plot_irf <- function(object,
     
     # pull sigmas if we want to calculate marginal changes
     
-    sigma_all <- object@stan_samples$draws(variables="sigma_reg_free") %>% 
+    sigma_all <- .dim_draws(object, "sigma_reg_free", dim) %>% 
                     as_draws_matrix
     
     # iterate over persons and time points
@@ -1886,6 +1829,10 @@ id_plot_gbeta_prior <- function(
 #'
 #' @examples
 #' \donttest{
+#' 
+#' # absences become missing values, and the votes 0 (No) and 1 (Yes)
+#' senate114$cast_code <- ifelse(senate114$cast_code=="Absent", NA,
+#'                               as.integer(senate114$cast_code) - 1L)
 #' 
 #' to_idealstan <-   id_make(score_data = senate114,
 #' outcome_disc = 'cast_code',
@@ -2187,3 +2134,23 @@ id_plot_legis_dyn <- function(object, return_data = FALSE,
                       add_cov = add_cov, ...)
 }
 
+#' Indices of the persons or groups to plot
+#'
+#' Converts the labels in `include` to the indices of the persons' (or groups')
+#' parameters, which `.prepare_legis_data()` subsets.
+#' @noRd
+.include_index <- function(object, include) {
+
+  ids <- unique(if(object@use_groups) object@score_data@score_matrix$group_id else
+    object@score_data@score_matrix$person_id)
+  labels <- if(object@use_groups) .group_label(ids, object@score_data@func_args) else
+    as.character(ids)
+
+  index <- sort(as.numeric(ids)[labels %in% as.character(include)])
+
+  if(length(index)==0)
+    stop("You specified persons or groups that were not in the data. Please use the labels as you passed them to the id_make function.")
+
+  index
+
+}

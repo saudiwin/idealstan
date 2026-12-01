@@ -23,6 +23,7 @@ id_plot_persons(
   group_color = TRUE,
   hpd_limit = NULL,
   sample_persons = NULL,
+  dim = 1,
   ...
 )
 }
@@ -68,6 +69,9 @@ specified in \code{item_plot}.}
 \item{sample_persons}{If you don't want to use the full number of persons/legislators from the model, enter a proportion (between 0 and 1) to select
 only a fraction of the persons/legislators.}
 
+\item{dim}{For models with more than one dimension (\code{num_dim} in \code{\link[=id_estimate]{id_estimate()}}), which
+dimension to plot. Default is 1.}
+
 \item{...}{Other options passed on to plotting function, currently ignored}
 }
 \value{
@@ -99,6 +103,10 @@ of persons/groups.
 \donttest{
 
 # First create data and run a model
+
+# absences become missing values, and the votes 0 (No) and 1 (Yes)
+senate114$cast_code <- ifelse(senate114$cast_code=="Absent", NA,
+                              as.integer(senate114$cast_code) - 1L)
 
 to_idealstan <-   id_make(score_data = senate114,
 outcome_disc = 'cast_code',
