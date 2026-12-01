@@ -1,11 +1,10 @@
-
 ## Plot Posterior Predictive Distribution for <code>idealstan</code> Objects {.unnumbered}
 
 
 ### Description
 
-This function is the generic method for generating posterior distributions 
-from a fitted <code>idealstan</code> model. Functions are documented in the 
+This function is the generic method for generating posterior distributions
+from a fitted <code>idealstan</code> model. Functions are documented in the
 actual method.
 
 
@@ -18,34 +17,55 @@ actual method.
 
 ### Arguments
 
-<table>
-<tr><td style = "white-space: nowrap; font-family: monospace; vertical-align: top"><code id="object">object</code></td>
+<table role = "presentation">
+<tr><td style = "white-space: collapse; font-family: monospace; vertical-align: top"><code id="object">object</code></td>
 <td>
 A fitted <code>idealstan</code> object
 </td></tr>
-<tr><td style = "white-space: nowrap; font-family: monospace; vertical-align: top"><code id="...">...</code></td>
+<tr><td style = "white-space: collapse; font-family: monospace; vertical-align: top"><code id="...">...</code></td>
 <td>
-Other arguments passed on to <code>ppc_bars</code>
+Other arguments passed on to <code>bayesplot::ppc_bars()</code>
 </td></tr>
 </table>
 
 
 ### Details
 
-This function is a wrapper around <code>ppc_bars</code>,
-<code>ppc_dens_overlay</code> and 
-<code>ppc_violin_grouped</code> that plots the posterior predictive distribution
-derived from <code>id_post_pred</code> against the original data. You can also subset the 
+This function is a wrapper around <code>bayesplot::ppc_bars()</code>,
+<code>bayesplot::ppc_dens_overlay()</code> and
+<code>bayesplot::ppc_violin_grouped()</code> that plots the posterior predictive distribution
+derived from <code>id_post_pred()</code> against the original data. You can also subset the
 posterior predictions over
-legislators/persons or
-bills/item sby specifying the ID of each in the original data as a character vector. 
-Only persons or items can be specified,
-not both.
+legislators/persons and
+bills/items by specifying the ID of each in the original data as a character vector.
 
-If you specify a value for <code>group</code> that is either a person ID or a group ID 
-(depending on whether a person or group-level model was fit), then you can see the 
+If you specify a value for <code>group</code> that is either a person ID or a group ID
+(depending on whether a person or group-level model was fit), then you can see the
 posterior distributions for those specific persons. Similarly, if an item ID is passed
 to <code>item</code>, you can see how well the model predictions compare to the true values
 for that specific item.
 
 
+
+### Value
+
+A <code>ggplot2</code> object (from the <code>bayesplot</code> package) comparing observed and
+posterior-predicted outcome distributions.
+
+
+
+### Examples
+```{r, warning=FALSE, message=FALSE, eval=TRUE}
+library("idealstan")
+
+
+sim <- id_sim_gen()
+est <- id_estimate(sim, model_type=1, fixtype='vb_full',
+                   use_method="pathfinder", nchains=2, ncores=2)
+ppc <- id_post_pred(est, draws=50)
+id_plot_ppc(est, ppc_pred=ppc)
+id_plot_ppc(est, ppc_pred=ppc, combine_item=FALSE, prompt_plot=FALSE)
+
+
+
+```

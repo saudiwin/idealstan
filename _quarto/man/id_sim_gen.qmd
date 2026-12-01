@@ -1,4 +1,3 @@
-
 ## Simulate IRT ideal point data {.unnumbered}
 
 
@@ -14,6 +13,12 @@ A function designed to simulate IRT ideal point data.
   num_person = 20,
   num_items = 50,
   cov_effect = NULL,
+  person_cov = NULL,
+  person_cov_effect = NULL,
+  item_cov = NULL,
+  item_discrim_cov_effect = NULL,
+  item_miss_cov = NULL,
+  item_miss_discrim_cov_effect = NULL,
   model_type = "binary",
   latent_space = FALSE,
   absence_discrim_sd = 3,
@@ -26,6 +31,8 @@ A function designed to simulate IRT ideal point data.
   discrim_reg_shape = 2,
   discrim_miss_scale = 2,
   discrim_miss_shape = 2,
+  discrim_corr = 0,
+  num_dim = 1,
   diff_sd = 3,
   time_points = 1,
   time_process = "random",
@@ -35,135 +42,263 @@ A function designed to simulate IRT ideal point data.
   ordinal_outcomes = 3,
   inflate = FALSE,
   sigma_sd = 1,
-  phi = 1
+  spline_knots = NULL,
+  spline_degree = 2,
+  spline_intercept_sd = 0.5,
+  spline_basis_sd = 0.5,
+  phi = 1,
+  binom_trials = 10,
+  gp_rho = 0.5,
+  gp_alpha = 0.5,
+  gp_nugget = 0.1
 )
 </code></pre>
 
 
 ### Arguments
 
-<table>
-<tr><td style = "white-space: nowrap; font-family: monospace; vertical-align: top"><code id="num_person">num_person</code></td>
+<table role = "presentation">
+<tr><td style = "white-space: collapse; font-family: monospace; vertical-align: top"><code id="num_person">num_person</code></td>
 <td>
 The number of persons/persons
 </td></tr>
-<tr><td style = "white-space: nowrap; font-family: monospace; vertical-align: top"><code id="num_items">num_items</code></td>
+<tr><td style = "white-space: collapse; font-family: monospace; vertical-align: top"><code id="num_items">num_items</code></td>
 <td>
 The number of items (bills in the canonical ideal point model)
 </td></tr>
-<tr><td style = "white-space: nowrap; font-family: monospace; vertical-align: top"><code id="cov_effect">cov_effect</code></td>
+<tr><td style = "white-space: collapse; font-family: monospace; vertical-align: top"><code id="cov_effect">cov_effect</code></td>
 <td>
 The effect of a hierarchical/external covariate on the person
 ideal points. The covariate will be a uniformly-distributed random variable on the
-[0,1] scale, so covariate effects in the [-2,2] approximate range would result in 
-noticeable effects on the ideal point scale.
+[0,1] scale, so covariate effects in the [-2,2] approximate range would result in
+noticeable effects on the ideal point scale. This is a legacy parameter; prefer using
+<code>person_cov</code> and <code>person_cov_effect</code> for more control.
 </td></tr>
-<tr><td style = "white-space: nowrap; font-family: monospace; vertical-align: top"><code id="model_type">model_type</code></td>
+<tr><td style = "white-space: collapse; font-family: monospace; vertical-align: top"><code id="person_cov">person_cov</code></td>
 <td>
-One of <code>'binary'</code>, <code>'ordinal_rating'</code>, <code>'ordinal_grm'</code>, <code>'poisson'</code>
-<code>'normal'</code>, or <code>'lognormal'</code>
+Either <code>NULL</code> (no covariate), <code>"continuous"</code> to generate a uniform
+random covariate, <code>"binary"</code> to generate a binary (0/1) covariate, or a numeric
+matrix with <code>num_person</code> rows where each column is a covariate. If <code>cov_effect</code> is
+provided and <code>person_cov</code> is <code>NULL</code>, defaults to <code>"continuous"</code> for backward compatibility.
 </td></tr>
-<tr><td style = "white-space: nowrap; font-family: monospace; vertical-align: top"><code id="latent_space">latent_space</code></td>
+<tr><td style = "white-space: collapse; font-family: monospace; vertical-align: top"><code id="person_cov_effect">person_cov_effect</code></td>
 <td>
-Whether to use the latent space formulation of the ideal point model 
-<code>FALSE</code> by default. NOTE: currently, the package only has estimation for a 
-binary response with the latent space formulation.
+A numeric vector of regression coefficients for person
+covariates. Length must match the number of columns in <code>person_cov</code> matrix. If
+<code>person_cov</code> is <code>"continuous"</code> or <code>"binary"</code>, a single value should be provided.
 </td></tr>
-<tr><td style = "white-space: nowrap; font-family: monospace; vertical-align: top"><code id="absence_discrim_sd">absence_discrim_sd</code></td>
+<tr><td style = "white-space: collapse; font-family: monospace; vertical-align: top"><code id="item_cov">item_cov</code></td>
+<td>
+Either <code>NULL</code> (no covariate), <code>"continuous"</code> to generate a uniform
+random covariate, <code>"binary"</code> to generate a binary (0/1) covariate, or a numeric
+matrix with <code>num_items</code> rows where each column is a covariate.
+</td></tr>
+<tr><td style = "white-space: collapse; font-family: monospace; vertical-align: top"><code id="item_discrim_cov_effect">item_discrim_cov_effect</code></td>
+<td>
+A numeric vector of regression coefficients for the
+effect of item covariates on item discrimination parameters (gamma). Length must
+match the number of columns in <code>item_cov</code> matrix.
+</td></tr>
+<tr><td style = "white-space: collapse; font-family: monospace; vertical-align: top"><code id="item_miss_cov">item_miss_cov</code></td>
+<td>
+Either <code>NULL</code> (no covariate), <code>"continuous"</code> to generate a uniform
+random covariate, <code>"binary"</code> to generate a binary (0/1) covariate, or a numeric
+matrix with <code>num_items</code> rows where each column is a covariate. Used for missingness
+model parameters.
+</td></tr>
+<tr><td style = "white-space: collapse; font-family: monospace; vertical-align: top"><code id="item_miss_discrim_cov_effect">item_miss_discrim_cov_effect</code></td>
+<td>
+A numeric vector of regression coefficients for
+the effect of item missing covariates on absence discrimination parameters (nu).
+Length must match the number of columns in <code>item_miss_cov</code> matrix.
+</td></tr>
+<tr><td style = "white-space: collapse; font-family: monospace; vertical-align: top"><code id="model_type">model_type</code></td>
+<td>
+One of <code>'binary'</code>, <code>'ordinal_ratingscale'</code>, <code>'ordinal_grm'</code>, <code>'poisson'</code>
+<code>'normal'</code>, <code>'lognormal'</code>, <code>'ordbeta'</code> or <code>'binomial'</code>
+</td></tr>
+<tr><td style = "white-space: collapse; font-family: monospace; vertical-align: top"><code id="latent_space">latent_space</code></td>
+<td>
+Whether to use the latent space formulation of the ideal point model
+<code>FALSE</code> by default. NOTE: currently, the package only has estimation for a
+binary response with the latent space formulation. The positions of the persons
+(in time-varying models, their starting positions) are then drawn from the same
+generalized Beta distribution as the item positions (<code>discrim_reg_lb</code>,
+<code>discrim_reg_upb</code>, <code>discrim_reg_scale</code> and <code>discrim_reg_shape</code>), so that persons and
+items share a space. A person outside the range of the item positions has an
+ideal point the data can't identify, because the person intercept absorbs its
+distance to the items. The person and item intercepts are drawn from Normal(0, 0.5)
+(instead of using <code>ideal_pts_sd</code> and <code>diff_sd</code>): there is no coefficient on the
+distances, so wider intercepts would swamp them and leave little information
+about the positions.
+</td></tr>
+<tr><td style = "white-space: collapse; font-family: monospace; vertical-align: top"><code id="absence_discrim_sd">absence_discrim_sd</code></td>
 <td>
 The SD of the discrimination parameters for the inflated model
 </td></tr>
-<tr><td style = "white-space: nowrap; font-family: monospace; vertical-align: top"><code id="absence_diff_mean">absence_diff_mean</code></td>
+<tr><td style = "white-space: collapse; font-family: monospace; vertical-align: top"><code id="absence_diff_mean">absence_diff_mean</code></td>
 <td>
 The mean intercept for the inflated model; increasing it will lower the total number of
 missing data
 </td></tr>
-<tr><td style = "white-space: nowrap; font-family: monospace; vertical-align: top"><code id="discrim_reg_upb">discrim_reg_upb</code></td>
+<tr><td style = "white-space: collapse; font-family: monospace; vertical-align: top"><code id="discrim_reg_upb">discrim_reg_upb</code></td>
 <td>
 The upper bound of the generalized Beta distribution for the
 observed discrimination parameters (gamma)
 </td></tr>
-<tr><td style = "white-space: nowrap; font-family: monospace; vertical-align: top"><code id="discrim_reg_lb">discrim_reg_lb</code></td>
+<tr><td style = "white-space: collapse; font-family: monospace; vertical-align: top"><code id="discrim_reg_lb">discrim_reg_lb</code></td>
 <td>
 The lower bound of the generalized Beta distribution for the
 observed discrimination parameters (gamma)
 </td></tr>
-<tr><td style = "white-space: nowrap; font-family: monospace; vertical-align: top"><code id="discrim_miss_upb">discrim_miss_upb</code></td>
+<tr><td style = "white-space: collapse; font-family: monospace; vertical-align: top"><code id="discrim_miss_upb">discrim_miss_upb</code></td>
 <td>
 The upper bound of the generalized Beta distribution for the
 missingness discrimination parameters (nu)
 </td></tr>
-<tr><td style = "white-space: nowrap; font-family: monospace; vertical-align: top"><code id="discrim_miss_lb">discrim_miss_lb</code></td>
+<tr><td style = "white-space: collapse; font-family: monospace; vertical-align: top"><code id="discrim_miss_lb">discrim_miss_lb</code></td>
 <td>
 The lower bound of the generalized Beta distribution for the
 missingness discrimination parameters (nu)
 </td></tr>
-<tr><td style = "white-space: nowrap; font-family: monospace; vertical-align: top"><code id="discrim_reg_scale">discrim_reg_scale</code></td>
+<tr><td style = "white-space: collapse; font-family: monospace; vertical-align: top"><code id="discrim_reg_scale">discrim_reg_scale</code></td>
 <td>
 The scale parameter for the generalized Beta
 distribution for the observed discrimination parameters (gamma)
 </td></tr>
-<tr><td style = "white-space: nowrap; font-family: monospace; vertical-align: top"><code id="discrim_reg_shape">discrim_reg_shape</code></td>
+<tr><td style = "white-space: collapse; font-family: monospace; vertical-align: top"><code id="discrim_reg_shape">discrim_reg_shape</code></td>
 <td>
 The shape parameter for the generalized Beta
 distribution for the observed discrimination parameters (gamma)
 </td></tr>
-<tr><td style = "white-space: nowrap; font-family: monospace; vertical-align: top"><code id="discrim_miss_scale">discrim_miss_scale</code></td>
+<tr><td style = "white-space: collapse; font-family: monospace; vertical-align: top"><code id="discrim_miss_scale">discrim_miss_scale</code></td>
 <td>
 The scale parameter for the generalized Beta
 distribution for the missingness discrimination parameters (nu)
 </td></tr>
-<tr><td style = "white-space: nowrap; font-family: monospace; vertical-align: top"><code id="discrim_miss_shape">discrim_miss_shape</code></td>
+<tr><td style = "white-space: collapse; font-family: monospace; vertical-align: top"><code id="discrim_miss_shape">discrim_miss_shape</code></td>
 <td>
 The shape parameter for the generalized Beta
 distribution for the missingness discrimination parameters (nu)
 </td></tr>
-<tr><td style = "white-space: nowrap; font-family: monospace; vertical-align: top"><code id="diff_sd">diff_sd</code></td>
+<tr><td style = "white-space: collapse; font-family: monospace; vertical-align: top"><code id="discrim_corr">discrim_corr</code></td>
+<td>
+The correlation between each item's observed (gamma) and
+missingness (nu) discriminations, between -1 and 1. The two are drawn from a
+Gaussian copula with this correlation, so each keeps its generalized Beta
+distribution. Corresponds to <code>discrim_corr=TRUE</code> in <code>id_estimate()</code>. Default is 0
+(independent discriminations).
+</td></tr>
+<tr><td style = "white-space: collapse; font-family: monospace; vertical-align: top"><code id="num_dim">num_dim</code></td>
+<td>
+The number of dimensions of the ideal points. Default is 1. Each
+extra dimension has its own person ideal points (from the same <code>time_process</code>) and
+its own observed and missingness discriminations (from the same generalized Beta
+distributions, correlated by <code>discrim_corr</code>). Person covariates only shift dimension
+
+
+<ol>
+<li> The values for dimensions 2 to <code>num_dim</code> are stored in <code>true_person_d</code> (persons x
+time points x <code>num_dim - 1</code>), <code>true_reg_discrim_d</code> and <code>true_abs_discrim_d</code> (items x
+<code>num_dim - 1</code>) in the <code>simul_data</code> slot of the result. Corresponds to <code>num_dim</code> in
+<code>id_estimate()</code>.
+
+</li></ol>
+</td></tr>
+<tr><td style = "white-space: collapse; font-family: monospace; vertical-align: top"><code id="diff_sd">diff_sd</code></td>
 <td>
 The SD of the difficulty parameters (bill/item intercepts)
-for both missing and observed parameters (beta and omega)
+for both missing and observed parameters (beta and omega). With <code>latent_space=TRUE</code>,
+the item and person intercepts instead have SD 0.5 (see <code>latent_space</code>).
 </td></tr>
-<tr><td style = "white-space: nowrap; font-family: monospace; vertical-align: top"><code id="time_points">time_points</code></td>
+<tr><td style = "white-space: collapse; font-family: monospace; vertical-align: top"><code id="time_points">time_points</code></td>
 <td>
 The number of time points for time-varying legislator/person parameters
 </td></tr>
-<tr><td style = "white-space: nowrap; font-family: monospace; vertical-align: top"><code id="time_process">time_process</code></td>
+<tr><td style = "white-space: collapse; font-family: monospace; vertical-align: top"><code id="time_process">time_process</code></td>
 <td>
-The process used to generate the ideal points: either <code>'random'</code> 
-for a random walk, <code>'AR'</code> for an AR1 process,
-or <code>'GP'</code> for a Gaussian process.
+The process used to generate the ideal points: either <code>'random'</code>
+for a random walk, <code>'AR'</code> for an AR1 process, <code>'GP'</code> for a Gaussian process,
+or '<code>splines</code>' for a spline (see parameters <code>spline_knots</code> and <code>spline_degree</code>).
 </td></tr>
-<tr><td style = "white-space: nowrap; font-family: monospace; vertical-align: top"><code id="time_sd">time_sd</code></td>
+<tr><td style = "white-space: collapse; font-family: monospace; vertical-align: top"><code id="time_sd">time_sd</code></td>
 <td>
-The standard deviation of the change in ideal points over time (should be low relative to 
+The standard deviation of the change in ideal points over time (should be low relative to
 <code>ideal_pts_sd</code>)
 </td></tr>
-<tr><td style = "white-space: nowrap; font-family: monospace; vertical-align: top"><code id="ideal_pts_sd">ideal_pts_sd</code></td>
+<tr><td style = "white-space: collapse; font-family: monospace; vertical-align: top"><code id="ideal_pts_sd">ideal_pts_sd</code></td>
 <td>
-The SD for the person/person ideal points
+The SD for the person/person ideal points (not used with
+<code>latent_space=TRUE</code>; see <code>latent_space</code>)
 </td></tr>
-<tr><td style = "white-space: nowrap; font-family: monospace; vertical-align: top"><code id="prior_type">prior_type</code></td>
+<tr><td style = "white-space: collapse; font-family: monospace; vertical-align: top"><code id="prior_type">prior_type</code></td>
 <td>
 The statistical distribution that generates the data for
-ideal point parameters (alpha) and difficulty intercepts (beta and omega). Currently only 
+ideal point parameters (alpha) and difficulty intercepts (beta and omega). Currently only
 'gaussian' is supported.
 </td></tr>
-<tr><td style = "white-space: nowrap; font-family: monospace; vertical-align: top"><code id="ordinal_outcomes">ordinal_outcomes</code></td>
+<tr><td style = "white-space: collapse; font-family: monospace; vertical-align: top"><code id="ordinal_outcomes">ordinal_outcomes</code></td>
 <td>
 If <code>model</code> is <code>'ordinal'</code>, an integer giving the total number of categories
 </td></tr>
-<tr><td style = "white-space: nowrap; font-family: monospace; vertical-align: top"><code id="inflate">inflate</code></td>
+<tr><td style = "white-space: collapse; font-family: monospace; vertical-align: top"><code id="inflate">inflate</code></td>
 <td>
 If <code>TRUE</code>, an missing-data-inflated dataset is produced.
 </td></tr>
-<tr><td style = "white-space: nowrap; font-family: monospace; vertical-align: top"><code id="sigma_sd">sigma_sd</code></td>
+<tr><td style = "white-space: collapse; font-family: monospace; vertical-align: top"><code id="sigma_sd">sigma_sd</code></td>
 <td>
 If a normal or log-normal distribution is being fitted, this parameter gives the standard
 </td></tr>
-<tr><td style = "white-space: nowrap; font-family: monospace; vertical-align: top"><code id="phi">phi</code></td>
+<tr><td style = "white-space: collapse; font-family: monospace; vertical-align: top"><code id="spline_knots">spline_knots</code></td>
+<td>
+Number of knots (essentially, number of points
+at which to calculate time-varying ideal points given T time points).
+Default is NULL, which means that the spline is equivalent to
+polynomial time trend of degree <code>spline_degree</code>.
+Note that the spline number (if not null) must be equal or less than
+the number of time points.
+</td></tr>
+<tr><td style = "white-space: collapse; font-family: monospace; vertical-align: top"><code id="spline_degree">spline_degree</code></td>
+<td>
+The degree of the spline polynomial. The default is 2 which is a
+quadratic polynomial. A value of 1 will result in independent knots (essentially
+pooled across time points T). A higher value will result in wigglier time series.
+</td></tr>
+<tr><td style = "white-space: collapse; font-family: monospace; vertical-align: top"><code id="spline_intercept_sd">spline_intercept_sd</code></td>
+<td>
+The SD of the Normal distribution (centered on 0) used to
+draw the intercept for the basis spline function
+</td></tr>
+<tr><td style = "white-space: collapse; font-family: monospace; vertical-align: top"><code id="spline_basis_sd">spline_basis_sd</code></td>
+<td>
+The SD of the Normal distribution (centered on 0) for the
+coefficients used to create the simulated ideal points from the spline function
+</td></tr>
+<tr><td style = "white-space: collapse; font-family: monospace; vertical-align: top"><code id="phi">phi</code></td>
 <td>
 The phi (dispersion) parameter for the ordered beta distribution
 deviation of the outcome (i.e. the square root of the variance).
+</td></tr>
+<tr><td style = "white-space: collapse; font-family: monospace; vertical-align: top"><code id="binom_trials">binom_trials</code></td>
+<td>
+If <code>model_type</code> is <code>'binomial'</code>, the number of trials for each
+outcome: either a single number or a vector with one value per person-item observation.
+The simulated data has these in the column <code>outcome_trials</code>.
+</td></tr>
+<tr><td style = "white-space: collapse; font-family: monospace; vertical-align: top"><code id="gp_rho">gp_rho</code></td>
+<td>
+The rho parameter to the squared exponential kernel function
+for the GP model
+</td></tr>
+<tr><td style = "white-space: collapse; font-family: monospace; vertical-align: top"><code id="gp_alpha">gp_alpha</code></td>
+<td>
+The alpha parameter to the squared exponential kernel function
+for the GP model
+</td></tr>
+<tr><td style = "white-space: collapse; font-family: monospace; vertical-align: top"><code id="gp_nugget">gp_nugget</code></td>
+<td>
+The nugget of the squared-exponential kernel (equals additional
+variance of the GP-distributed ideal points)
 </td></tr>
 </table>
 
@@ -178,14 +313,28 @@ models with binary, ordinal (GRM and rating-scale), Poisson, Normal and Log-Norm
 
 ### Value
 
-The results is a <code>idealdata</code> object that can be used in the 
-<code>id_estimate</code> function to run a model. It can also be used in the simulation
+The results is a <code>idealdata</code> object that can be used in the
+id_estimate function to run a model. It can also be used in the simulation
 plotting functions.
 
 
 
 ### See Also
 
-<code>id_plot_sims</code> for plotting fitted models versus true values.
+<code>id_show_trues()</code> for plotting fitted models versus true values.
 
 
+
+### Examples
+```{r, warning=FALSE, message=FALSE, eval=TRUE}
+library("idealstan")
+
+# Simulate binary (non-inflated) data for 20 persons and 50 items
+sim <- id_sim_gen(num_person=20, num_items=50, inflate=FALSE)
+head(sim@score_matrix)
+
+# Simulate an ordinal graded-response model with missing-data inflation
+sim_ord <- id_sim_gen(model='ordinal_grm', inflate=TRUE, num_person=10, num_items=20)
+
+
+```

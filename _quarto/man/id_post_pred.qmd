@@ -1,10 +1,9 @@
-
 ## Generic Method for Obtaining Posterior Predictive Distribution from Stan Objects {.unnumbered}
 
 
 ### Description
 
-This function is a generic that is used to match the functions used with <code>ppc_bars</code> to calculate
+This function is a generic that is used to match the functions used with <code>bayesplot::ppc_bars()</code> to calculate
 the posterior predictive distribution of the data given the model.
 
 
@@ -17,12 +16,12 @@ the posterior predictive distribution of the data given the model.
 
 ### Arguments
 
-<table>
-<tr><td style = "white-space: nowrap; font-family: monospace; vertical-align: top"><code id="object">object</code></td>
+<table role = "presentation">
+<tr><td style = "white-space: collapse; font-family: monospace; vertical-align: top"><code id="object">object</code></td>
 <td>
 A fitted <code>idealstan</code> object
 </td></tr>
-<tr><td style = "white-space: nowrap; font-family: monospace; vertical-align: top"><code id="...">...</code></td>
+<tr><td style = "white-space: collapse; font-family: monospace; vertical-align: top"><code id="...">...</code></td>
 <td>
 All other parameters passed on to the underlying function.
 </td></tr>
@@ -36,4 +35,23 @@ matrix, where $D$ is the number of draws from the posterior predictive
 distribution and $N$ is the number of data points being predicted per
 draw.
 
+An object of class <code>id_pred_obj</code> (a list of matrices of posterior-predicted draws, one
+per model type). If <code>type="log_lik"</code>, a draws-by-observations <code>matrix</code> of class
+<code>log_lik</code> with a <code>chain_order</code> attribute for use with <code>derive_chain</code>.
 
+
+
+### Examples
+```{r, warning=FALSE, message=FALSE, eval=TRUE}
+library("idealstan")
+
+
+sim <- id_sim_gen()
+est <- id_estimate(sim, model_type=1, fixtype='vb_full',
+                   use_method="pathfinder", nchains=2, ncores=2)
+ppc <- id_post_pred(est, draws=50)
+ll  <- id_post_pred(est, type='log_lik')
+
+
+
+```

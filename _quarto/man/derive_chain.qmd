@@ -1,13 +1,12 @@
-
-## Helper Function for 'loo' calculation {.unnumbered}
+## Helper Function for <code>loo</code> calculation {.unnumbered}
 
 
 ### Description
 
-This function accepts a log-likelihood matrix produced by 'id_post_pred' and 
+This function accepts a log-likelihood matrix produced by <code>id_post_pred</code> and
 extracts the IDs of the MCMC chains. It is necessary to use this function
-as the second argument to the 'loo' function along with an exponentiated 
-log-likelihood matrix. See the package vignette How to Evaluate Models 
+as the second argument to the <code>loo</code> function along with an exponentiated
+log-likelihood matrix. See the package vignette How to Evaluate Models
 for more details.
 
 
@@ -20,11 +19,35 @@ for more details.
 
 ### Arguments
 
-<table>
-<tr><td style = "white-space: nowrap; font-family: monospace; vertical-align: top"><code id="ll_matrix">ll_matrix</code></td>
+<table role = "presentation">
+<tr><td style = "white-space: collapse; font-family: monospace; vertical-align: top"><code id="ll_matrix">ll_matrix</code></td>
 <td>
-A log-likelihood matrix as produced by the <code>id_post_pred</code>
+A log-likelihood matrix as produced by the <code>id_post_pred()</code>
 function
 </td></tr>
 </table>
 
+
+### Value
+
+An integer vector of MCMC chain IDs extracted from the log-likelihood matrix, for use as the
+<code>chain_id</code> argument to <code>relative_eff</code>.
+
+
+
+### Examples
+```{r, warning=FALSE, message=FALSE, eval=TRUE}
+library("idealstan")
+
+
+sim <- id_sim_gen()
+est <- id_estimate(sim, model_type=1, fixtype='vb_full',
+                   use_method="pathfinder", nchains=2, ncores=2)
+ll <- id_post_pred(est, type='log_lik')
+chain_ids <- derive_chain(ll)
+# use with loo
+loo::loo(exp(ll), r_eff=loo::relative_eff(exp(ll), chain_id=chain_ids))
+
+
+
+```

@@ -1,0 +1,60 @@
+## Launch the Generalized Beta Distribution Explorer Shiny App {.unnumbered}
+
+
+### Description
+
+This function starts an interactive Shiny application to visualize a generalized Beta distribution
+on a symmetrical interval from -scale to +scale in order to calculate the distribution paramters alpha (the <code>restrict_sd_high</code>/<code>restrict_N_low</code> parameter to <code>id_estimate</code>) and beta (the <code>restrict_N_high</code>/<code>restrict_sd_low</code> parameter to <code>id_estimate</code>). This function is useful for understanding what values to use to pin item discrimination parameters in <code>id_estimate</code> given a specific prior mean <code>initial_y</code> and a relative level of precision <code>prior_sample_size</code> (also known as <code>phi</code>). Higher values of <code>prior_sample_size</code> will imply a tighter prior around the pinned discrimination parameter.
+
+
+
+### Usage
+
+<pre><code class='language-R'>id_plot_gbeta_prior(initial_y = 0, prior_sample_size = 200, limits = c(-1, 1))
+</code></pre>
+
+
+### Arguments
+
+<table role = "presentation">
+<tr><td style = "white-space: collapse; font-family: monospace; vertical-align: top"><code id="initial_y">initial_y</code></td>
+<td>
+Initial observed variate <code>y</code> (default: 0)
+</td></tr>
+<tr><td style = "white-space: collapse; font-family: monospace; vertical-align: top"><code id="prior_sample_size">prior_sample_size</code></td>
+<td>
+Relative level of precision/tightness around <code>y</code> (default: 200). Can be thought of as the relative sample size used to estimate <code>y</code>.
+</td></tr>
+<tr><td style = "white-space: collapse; font-family: monospace; vertical-align: top"><code id="limits">limits</code></td>
+<td>
+Limits of prior. Default is <code style="white-space: pre;">[-1,1]</code>. Set to <code style="white-space: pre;">[0,1]</code> for a conventional IRT with all positive discrimination parameters (i.e. as in a test-taking scenario).
+</td></tr>
+</table>
+
+
+### Details
+
+The function is also useful for calculating the prior for all non-constrained discrimination parameters as well (<code>discrim_reg_shape</code> and <code>discrim_reg_scale</code>). These parameters are denoted in the Shiny app output for easy cut and paste to the <code>id_estimate</code> function call.
+
+
+
+### Value
+
+A <code>ggplot2</code> object showing the generalized Beta prior distribution for the selected
+parameter values, or an interactive Shiny application if run interactively.
+
+
+
+### Examples
+```{r, warning=FALSE, message=FALSE, eval=TRUE}
+library("idealstan")
+
+# Launch interactive Shiny app to explore the generalized Beta prior
+if(interactive()) {
+
+id_plot_gbeta_prior(initial_y=0.5, prior_sample_size=200)
+
+}
+
+
+```

@@ -60,9 +60,9 @@ inst/stan_files/irt_standard_map$
 inst/stan_files/sim_gp$
 inst/stan_files/.*\.cc$
 issue26.csv
-Package_Introduction.qmd
-Time_Series.qmd
-^Multidimensional\.qmd$
+^vignettes/Package_Introduction\.qmd$
+^vignettes/Time_Series\.qmd$
+^vignettes/Multidimensional\.(qmd|bib)$
 Meta
 rw_sim.rds
 spline_sim.rds

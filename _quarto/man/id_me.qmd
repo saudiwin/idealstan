@@ -1,4 +1,3 @@
-
 ## Calculate ideal point marginal effects {.unnumbered}
 
 
@@ -17,21 +16,14 @@ given person-level hierarchical covariate.
 
 ### Arguments
 
-<table>
-<tr><td style = "white-space: nowrap; font-family: monospace; vertical-align: top"><code id="object">object</code></td>
+<table role = "presentation">
+<tr><td style = "white-space: collapse; font-family: monospace; vertical-align: top"><code id="object">object</code></td>
 <td>
 A fitted <code>idealstan</code> model
 </td></tr>
-<tr><td style = "white-space: nowrap; font-family: monospace; vertical-align: top"><code id="covariate">covariate</code></td>
+<tr><td style = "white-space: collapse; font-family: monospace; vertical-align: top"><code id="...">...</code></td>
 <td>
-The character value for a covariate passed to the
-'id_make' function before model fitting. Only one covariate can be processed
-at a time.
-</td></tr>
-<tr><td style = "white-space: nowrap; font-family: monospace; vertical-align: top"><code id="eps">eps</code></td>
-<td>
-The value used for numerical differentiation. Default is 1e-4. Usually 
-does not need to be changed.
+Other values passed on to methods.
 </td></tr>
 </table>
 
@@ -39,8 +31,8 @@ does not need to be changed.
 ### Details
 
 This function will calculate item-level ideal point marginal effects
-for a given covariate that was passed to the 'id_make' function using the
-'person_cov' option. The function will iterate over all items in the model
+for a given covariate that was passed to the <code>id_make</code> function using the
+<code>person_cov</code> option. The function will iterate over all items in the model
 and use numerical differentiation to calculate responses in the scale of the
 outcome for each item. Note: if the covariate is binary (i.e., only has two values),
 then the function will calculate the difference between these two values instead of
@@ -51,6 +43,27 @@ using numerical differentation.
 ### Value
 
 Returns a tibble that has one row per posterior draw per item-specific
-marginal effect in the scale of th eoutcome.
+marginal effect in the scale of the outcome.
 
 
+
+### Examples
+```{r, warning=FALSE, message=FALSE, eval=TRUE}
+library("idealstan")
+
+
+data('senate114')
+senate114$cast_code <- ifelse(senate114$cast_code=="Absent", NA,
+                              as.integer(senate114$cast_code) - 1L)
+senate114$age <- (2018 - senate114$born - mean(2018 - senate114$born)) / 10
+sen_cov <- id_make(senate114, outcome_disc='cast_code',
+                   person_id='bioname', item_id='rollnumber',
+                   group_id='party_code', person_cov=~party_code+age)
+sen_cov_est <- id_estimate(sen_cov, model_type=1, fixtype='vb_full', 
+                use_method="pathfinder",  ncores=4)
+me <- id_me(sen_cov_est, covariate='age', draws=50)
+me$sum_ideal_effects
+
+
+
+```

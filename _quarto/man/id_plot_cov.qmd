@@ -1,4 +1,3 @@
-
 ## Marginal Effects Plot for Hierarchical Covariates {.unnumbered}
 
 
@@ -6,7 +5,7 @@
 
 This function will calculate and plot the ideal point marginal effects, or the first derivative
 of the IRT/ideal point model with respect to the hierarchical covariate,
-for each item in the model. The function <code>id_me</code> is used
+for each item in the model. The function <code>id_me()</code> is used
 to first calculate the ideal point marginal effects.
 
 
@@ -25,6 +24,7 @@ to first calculate the ideal point marginal effects.
   upb = 0.95,
   facet_ncol = 2,
   cov_type = "person_cov",
+  dim = 1,
   ...
 )
 </code></pre>
@@ -32,65 +32,75 @@ to first calculate the ideal point marginal effects.
 
 ### Arguments
 
-<table>
-<tr><td style = "white-space: nowrap; font-family: monospace; vertical-align: top"><code id="object">object</code></td>
+<table role = "presentation">
+<tr><td style = "white-space: collapse; font-family: monospace; vertical-align: top"><code id="object">object</code></td>
 <td>
 A fitted <code>idealstan</code> object
 </td></tr>
-<tr><td style = "white-space: nowrap; font-family: monospace; vertical-align: top"><code id="calc_param">calc_param</code></td>
+<tr><td style = "white-space: collapse; font-family: monospace; vertical-align: top"><code id="calc_param">calc_param</code></td>
 <td>
 Whether to calculate ideal point marginal effects for
 a given covariate. If NULL, the default, the function will instead produce
 a plot of the raw coefficients from the ideal point model. If passing the
-name of a covariate, should be a character value of a column in the data 
+name of a covariate, should be a character value of a column in the data
 passed to the
 <code>id_make</code> function.
 </td></tr>
-<tr><td style = "white-space: nowrap; font-family: monospace; vertical-align: top"><code id="label_high">label_high</code></td>
+<tr><td style = "white-space: collapse; font-family: monospace; vertical-align: top"><code id="label_high">label_high</code></td>
 <td>
-What label to use on the plot for the high end of the 
+What label to use on the plot for the high end of the
 latent scale
 </td></tr>
-<tr><td style = "white-space: nowrap; font-family: monospace; vertical-align: top"><code id="label_low">label_low</code></td>
+<tr><td style = "white-space: collapse; font-family: monospace; vertical-align: top"><code id="label_low">label_low</code></td>
 <td>
-What label to use on the plot for the low end of the 
+What label to use on the plot for the low end of the
 latent scale
 </td></tr>
-<tr><td style = "white-space: nowrap; font-family: monospace; vertical-align: top"><code id="plot_model_id">plot_model_id</code></td>
+<tr><td style = "white-space: collapse; font-family: monospace; vertical-align: top"><code id="group_effects">group_effects</code></td>
+<td>
+Character value for name of column in data by which to
+subset the data. Must be a column passed to the id_make function
+</td></tr>
+<tr><td style = "white-space: collapse; font-family: monospace; vertical-align: top"><code id="plot_model_id">plot_model_id</code></td>
 <td>
 The integer of the model ID to plot. If NULL and there
 are multiple model types, <code>facet_wrap</code> will be used to produce multiple
 plots with one for each model type.
 </td></tr>
-<tr><td style = "white-space: nowrap; font-family: monospace; vertical-align: top"><code id="pred_outcome">pred_outcome</code></td>
+<tr><td style = "white-space: collapse; font-family: monospace; vertical-align: top"><code id="pred_outcome">pred_outcome</code></td>
 <td>
-For discrete models with more than 2 categories, 
-or binary models with missing data, which outcome to predict. This should 
+For discrete models with more than 2 categories,
+or binary models with missing data, which outcome to predict. This should
 be the value that matches what the outcome was coded as in the data
-passed to <code>id_make</code>.
+passed to <code>id_make()</code>.
 </td></tr>
-<tr><td style = "white-space: nowrap; font-family: monospace; vertical-align: top"><code id="lb">lb</code></td>
+<tr><td style = "white-space: collapse; font-family: monospace; vertical-align: top"><code id="lb">lb</code></td>
 <td>
 The lower limit of the posterior density to use for
 calculating credible intervals
 </td></tr>
-<tr><td style = "white-space: nowrap; font-family: monospace; vertical-align: top"><code id="upb">upb</code></td>
+<tr><td style = "white-space: collapse; font-family: monospace; vertical-align: top"><code id="upb">upb</code></td>
 <td>
-The upper limit of the posterior density to use for 
+The upper limit of the posterior density to use for
 calculating credible intervals
 </td></tr>
-<tr><td style = "white-space: nowrap; font-family: monospace; vertical-align: top"><code id="facet_ncol">facet_ncol</code></td>
+<tr><td style = "white-space: collapse; font-family: monospace; vertical-align: top"><code id="facet_ncol">facet_ncol</code></td>
 <td>
-If facetting by multiple models or grouped factors, sets the 
+If facetting by multiple models or grouped factors, sets the
 number of columns in the multiple plots
 </td></tr>
-<tr><td style = "white-space: nowrap; font-family: monospace; vertical-align: top"><code id="cov_type">cov_type</code></td>
+<tr><td style = "white-space: collapse; font-family: monospace; vertical-align: top"><code id="cov_type">cov_type</code></td>
 <td>
 Either <code>'person_cov'</code> for person or group-level hierarchical parameters,
-<code>'discrim_reg_cov'</code> for bill/item discrimination parameters from regular (non-inflated) model, and 
+<code>'discrim_reg_cov'</code> for bill/item discrimination parameters from regular (non-inflated) model, and
 <code>'discrim_infl_cov'</code> for bill/item discrimination parameters from inflated model.
 </td></tr>
-<tr><td style = "white-space: nowrap; font-family: monospace; vertical-align: top"><code id="...">...</code></td>
+<tr><td style = "white-space: collapse; font-family: monospace; vertical-align: top"><code id="dim">dim</code></td>
+<td>
+For models with more than one dimension, the dimension whose covariate
+effects to plot. Default is 1.
+</td></tr>
+<tr><td style = "white-space: collapse; font-family: monospace; vertical-align: top"><code id="...">...</code></td>
 <td>
 Additional argument passed on to <code>id_me</code>
 </td></tr>
@@ -99,11 +109,11 @@ Additional argument passed on to <code>id_me</code>
 
 ### Details
 
-The ends of the latent variable can be specified via the 
+The ends of the latent variable can be specified via the
 <code>label_low</code> and <code>label_high</code> options, which will use those
 labels for item discrimination.
 
-Note that the function produces a <code>ggplot2</code> object, which can 
+Note that the function produces a <code>ggplot2</code> object, which can
 be further modified with <code>ggplot2</code> functions.
 
 
@@ -113,3 +123,29 @@ be further modified with <code>ggplot2</code> functions.
 A <code>ggplot2</code> plot that can be further customized with <code>ggplot2</code> functions if need be.
 
 
+
+### Examples
+```{r, warning=FALSE, message=FALSE, eval=TRUE}
+library("idealstan")
+
+
+# Fit a model with a person-level covariate
+data('senate114')
+senate114$cast_code <- ifelse(senate114$cast_code=="Absent", NA,
+                              as.integer(senate114$cast_code) - 1L)
+senate114$age <- (2018 - senate114$born - mean(2018 - senate114$born)) / 10
+sen_cov <- id_make(senate114, outcome_disc='cast_code',
+                   person_id='bioname', item_id='rollnumber',
+                   group_id='party_code', person_cov=~party_code+age)
+sen_cov_est <- id_estimate(sen_cov, model_type=1, fixtype='vb_full', 
+                use_method="pathfinder", nchains=2, ncores=4)
+
+# Plot marginal effects of age on ideal points
+id_plot_cov(sen_cov_est, calc_param='age')
+
+# Plot the raw person-level covariate coefficients
+id_plot_cov(sen_cov_est)
+
+
+
+```

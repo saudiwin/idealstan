@@ -702,36 +702,39 @@ id_make <- function(score_data=NULL,
 #' implemented in idealstan, though fiddling with some parameters may be 
 #' necessary in difficult cases.
 #' @section Multidimensional Models:
-#' With `num_dim` greater than 1, the ideal points can be rotated as well as reflected
-#' without changing the likelihood, so one more person or item is needed for each
-#' extra dimension (`restrict_ind_dim`, or chosen automatically with
-#' `fixtype="vb_full"`).
+#' \code{idealstan} can also fit models with more than one dimension.
+#' These are compensatory dimensions, meaning they are linear and additive. That is, 
+#' we can think of the decision-making of actors as taking into account each dimension as a separate component
+#' where the different components (dimensions) do not interact. This feature of multidimensional models makes identification more challenging, especially for
+#' time-varying models, and consequently will require significantly more persons or items to pin. Generally speaking,
+#' the number of persons or items will be equal to the total dimensions plus 1, and any pinned person or item
+#' will have a discrimination of 0 on other dimensions as they become reference persons/items (in a similar manner
+#' to how dummy variables are coded). More details are available in the package vignette at 
+#' The  `num_dim` parameter sets the number of dimensions (default is 1). 
+#' Generally speaking, at least one person per dimension is needed for 
+#' identification as identification becomes increasingly more challenging with
+#' extra dimensions. To specify the number use the argument `restrict_ind_dim`.
 #'
-#' With `const_type="persons"`, `num_dim + 1` persons are pinned. The persons in
-#' `restrict_ind_high` and `restrict_ind_low` are pinned to `fix_high` and `fix_low`
-#' on dimension 1 and to 0 on the other dimensions. The person identifying dimension
-#' d is pinned to `fix_high` on dimension d and to 0 on the other dimensions.
+#' With `const_type="persons"`, `num_dim + 1` persons should be pinned. The person
+#' to pin can be specified with
+#' `restrict_ind_high` and `restrict_ind_low`, and they are pinned to `fix_high` and `fix_low`
+#' on dimension 1 and to 0 on the other dimensions (important point: they must have
+#' no relationship to other dimensions).
 #'
-#' With `const_type="items"`, the discriminations are constrained to be lower
-#' triangular. The item in `restrict_ind_high` has a discrimination of 0 on
-#' dimensions 2 to `num_dim`, and the item identifying dimension d has a
-#' discrimination of 0 on the dimensions after d and the same strongly positive prior
-#' on dimension d that `restrict_ind_high` has on dimension 1. With positive
-#' discriminations (both `discrim_reg_lb` and `discrim_reg_upb` positive), the
-#' identifying items and persons are still used, because positive discriminations
-#' alone don't fix the rotation.
+#' With `const_type="items"`, the discriminations work similarly--the items specified in `restrict_ind_high` have 
+#' a discrimination of 0 on
+#' dimensions 2 to `num_dim`. With positive
+#' discriminations (i.e., the traditional IRT model, when both `discrim_reg_lb` and `discrim_reg_upb` are positive), you
+#' can still specify persons/items to pin because the positivity constraint
+#' alone won't identify multiple dimensions.
 #'
-#' The dimensions share the same priors, and each has its own time series in
-#' time-varying models. Person covariates have a separate effect on each dimension,
-#' and item covariates on each dimension's discriminations. Missingness
-#' discriminations aren't constrained, since the observed discriminations already
-#' fix the rotation. With `discrim_corr=TRUE`, the same correlation applies to the
-#' observed and missingness discriminations of every dimension.
+#' It's important to note that person-level hierarchical covariates have a separate effect on each dimension,
+#' and relatedly for item covariates on each dimension's discriminations. Correlation of 
+#' observed and missingness discrimination ()`discrim_corr=TRUE`) works as 
+#' expected across dimensions.
 #'
-#' The parameters for dimension 1 keep their usual names (for example `L_full`,
-#' `sigma_reg_free` and `L_tp1`), and those for dimensions 2 to `num_dim` end in `_d`
-#' (for example `L_full_d[person, d - 1]`). Summaries and plots have a `Dimension`
-#' column or a `dim` argument.
+#' If a multi-dimensional model is fitted, the user can specify the `dim` argument in plotting and summary 
+#' functions where applicable to access the estimates for that specific dimension.
 #' @param idealdata An object produced by the [id_make()]
 #' containing a score/vote matrix for use for estimation & plotting
 #' @param model_type An integer reflecting the kind of model to be estimated. 

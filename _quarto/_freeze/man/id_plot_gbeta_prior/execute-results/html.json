@@ -1,0 +1,15 @@
+{
+  "hash": "4bdbda5aba32e87165ebadb3e6374993",
+  "result": {
+    "engine": "knitr",
+    "markdown": "## Launch the Generalized Beta Distribution Explorer Shiny App {.unnumbered}\n\n\n### Description\n\nThis function starts an interactive Shiny application to visualize a generalized Beta distribution\non a symmetrical interval from -scale to +scale in order to calculate the distribution paramters alpha (the <code>restrict_sd_high</code>/<code>restrict_N_low</code> parameter to <code>id_estimate</code>) and beta (the <code>restrict_N_high</code>/<code>restrict_sd_low</code> parameter to <code>id_estimate</code>). This function is useful for understanding what values to use to pin item discrimination parameters in <code>id_estimate</code> given a specific prior mean <code>initial_y</code> and a relative level of precision <code>prior_sample_size</code> (also known as <code>phi</code>). Higher values of <code>prior_sample_size</code> will imply a tighter prior around the pinned discrimination parameter.\n\n\n\n### Usage\n\n<pre><code class='language-R'>id_plot_gbeta_prior(initial_y = 0, prior_sample_size = 200, limits = c(-1, 1))\n</code></pre>\n\n\n### Arguments\n\n<table role = \"presentation\">\n<tr><td style = \"white-space: collapse; font-family: monospace; vertical-align: top\"><code id=\"initial_y\">initial_y</code></td>\n<td>\nInitial observed variate <code>y</code> (default: 0)\n</td></tr>\n<tr><td style = \"white-space: collapse; font-family: monospace; vertical-align: top\"><code id=\"prior_sample_size\">prior_sample_size</code></td>\n<td>\nRelative level of precision/tightness around <code>y</code> (default: 200). Can be thought of as the relative sample size used to estimate <code>y</code>.\n</td></tr>\n<tr><td style = \"white-space: collapse; font-family: monospace; vertical-align: top\"><code id=\"limits\">limits</code></td>\n<td>\nLimits of prior. Default is <code style=\"white-space: pre;\">[-1,1]</code>. Set to <code style=\"white-space: pre;\">[0,1]</code> for a conventional IRT with all positive discrimination parameters (i.e. as in a test-taking scenario).\n</td></tr>\n</table>\n\n\n### Details\n\nThe function is also useful for calculating the prior for all non-constrained discrimination parameters as well (<code>discrim_reg_shape</code> and <code>discrim_reg_scale</code>). These parameters are denoted in the Shiny app output for easy cut and paste to the <code>id_estimate</code> function call.\n\n\n\n### Value\n\nA <code>ggplot2</code> object showing the generalized Beta prior distribution for the selected\nparameter values, or an interactive Shiny application if run interactively.\n\n\n\n### Examples\n\n::: {.cell}\n\n```{.r .cell-code}\nlibrary(\"idealstan\")\n\n# Launch interactive Shiny app to explore the generalized Beta prior\nif(interactive()) {\n\nid_plot_gbeta_prior(initial_y=0.5, prior_sample_size=200)\n\n}\n```\n:::\n\n",
+    "supporting": [],
+    "filters": [
+      "rmarkdown/pagebreak.lua"
+    ],
+    "includes": {},
+    "engineDependencies": {},
+    "preserve": {},
+    "postProcess": true
+  }
+}

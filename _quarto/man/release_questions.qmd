@@ -1,4 +1,3 @@
-
 ## Function that provides additional check questions for package release {.unnumbered}
 
 

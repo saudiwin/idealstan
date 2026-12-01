@@ -48,3 +48,12 @@ inst/stan_files/.*.dll
 
 /.quarto/
 **/*.quarto_ipynb
+
+# the package website (altdoc): its rendered pages, and Quarto's saved results of
+# the articles' code (see altdoc/quarto_website.yml)
+!docs/**/*.js
+!docs/**/*.css
+!docs/**/*.png
+!docs/**/*.woff
+!docs/**/*.woff2
+!_quarto/_freeze/**

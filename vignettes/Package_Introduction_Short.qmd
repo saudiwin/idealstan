@@ -10,7 +10,7 @@ vignette: >
   %\VignetteEncoding{UTF-8}
 ---
 
-```{r setup, include=FALSE, cache=FALSE}
+```{r setup, echo=TRUE, cache=FALSE}
 knitr::opts_chunk$set(echo = TRUE,warning=FALSE,fig.align = 'center',fig.width=6, fig.height=5)
 
 library(idealstan)
@@ -28,7 +28,7 @@ options(cmdstanr_warn_inits = FALSE)
 
 **If you use this package, please cite the following:**
 
-Kubinec, Robert. "Generalized Ideal Point Models for Time-Varying and Missing-Data Inference". Working Paper. <https://doi.org/10.31219/osf.io/8j2bt>.
+Kubinec, Robert. "Generalized Ideal Point Models For Robust Measurement With Dirty Data In The Social Sciences". Working Paper. <https://doi.org/10.31219/osf.io/8j2bt>.
 
 **Note: At present, `idealstan` uses the `cmdstanr` package, which is not on CRAN and must be installed separately. Please see below for instructions.**
 
@@ -64,6 +64,12 @@ The package includes the following models:
 In addition, all of these models can be estimated with either time-varying or static ideal points if a column of dates for each item is passed to the model function (see the [Time Series](https://saudiwin.github.io/idealstan/vignettes/Time_Series.html) vignette). This package implements a range of time series processes (random walk, AR(1), Gaussian processes, and splines). The package also has extensive plotting functions via `ggplot2` for model parameters, particularly the legislator (person) ideal points (ability parameters).
 
 This vignette demonstrates how to install the package and get it up and running. However, for more information about how to run and use the many options in the package, please see the package website at <https://saudiwin.github.io/idealstan/>.
+
+Vignettes on the package website:
+
+- [Introduction to idealstan](https://saudiwin.github.io/idealstan/vignettes/Package_Introduction.html): contains a longer version of this vignette with additional examples.
+- [Time-Varying Ideal Points](https://saudiwin.github.io/idealstan/vignettes/Time_Series.html): covers the full range of time series processes in idealstan with examples from Delaware's state legislature.
+- [Multidimensional Ideal Points and Correlated Discriminations](https://saudiwin.github.io/idealstan/vignettes/Multidimensional.html): how to model multi-dimensional ideal points and also correlation between missing and observed data with examples from the U.S. Senate and the UN General Assembly.
 
 ## Installation Instructions
 
