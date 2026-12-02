@@ -7,9 +7,9 @@ Robert Kubinec and Michal Ovádek
 *Note: To report bugs with the package, please file an issue
 on the [Github page](https://github.com/saudiwin/idealstan/issues).*
 
-At present, `idealstan` is only available on Github as two of its main
-dependencies, `cmdstanr` (or potentially `stanr`) is also not on CRAN. To use the package,
-`cmdstanr` or `stanr` must be first be set up with a local installation. To see how to install
+At present, `idealstan` is on CRAN but two of its main
+dependencies, `cmdstanr` and/or  `stanr`, are also not on CRAN. To use the package,
+`cmdstanr` and/or `stanr` must be first be set up with a local installation. To see how to install
 `cmdstanr`, [see this guide](https://mc-stan.org/cmdstanr/). To see how to install `stanr`, [see this guide](https://github.com/andrjohns/stanr) Note that
 the `cmdstanr` default installation location should be used when
 installing `cmdstan`.
