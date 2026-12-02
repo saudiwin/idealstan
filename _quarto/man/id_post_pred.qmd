@@ -46,11 +46,13 @@ per model type). If <code>type="log_lik"</code>, a draws-by-observations <code>m
 library("idealstan")
 
 
+
 sim <- id_sim_gen()
 est <- id_estimate(sim, model_type=1, fixtype='vb_full',
                    use_method="pathfinder", nchains=2, ncores=2)
 ppc <- id_post_pred(est, draws=50)
 ll  <- id_post_pred(est, type='log_lik')
+
 
 
 

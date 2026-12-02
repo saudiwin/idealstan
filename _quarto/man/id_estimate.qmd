@@ -727,36 +727,40 @@ necessary in difficult cases.
 
 ### Multidimensional Models
 
-With <code>num_dim</code> greater than 1, the ideal points can be rotated as well as reflected
-without changing the likelihood, so one more person or item is needed for each
-extra dimension (<code>restrict_ind_dim</code>, or chosen automatically with
-<code>fixtype="vb_full"</code>).
+<code>idealstan</code> can also fit models with more than one dimension.
+These are compensatory dimensions, meaning they are linear and additive. That is,
+we can think of the decision-making of actors as taking into account each dimension as a separate component
+where the different components (dimensions) do not interact. This feature of multidimensional models makes identification more challenging, especially for
+time-varying models, and consequently will require significantly more persons or items to pin. Generally speaking,
+the number of persons or items will be equal to the total dimensions plus 1, and any pinned person or item
+will have a discrimination of 0 on other dimensions as they become reference persons/items (in a similar manner
+to how dummy variables are coded). More details are available in the package vignette at
+<a href="https://saudiwin.github.io/idealstan/vignettes/Multidimensional.html">https://saudiwin.github.io/idealstan/vignettes/Multidimensional.html</a>.
+The  <code>num_dim</code> parameter sets the number of dimensions (default is 1).
+Generally speaking, at least one person per dimension is needed for
+identification as identification becomes increasingly more challenging with
+extra dimensions. To specify the number use the argument <code>restrict_ind_dim</code>.
 
-With <code>const_type="persons"</code>, <code>num_dim + 1</code> persons are pinned. The persons in
-<code>restrict_ind_high</code> and <code>restrict_ind_low</code> are pinned to <code>fix_high</code> and <code>fix_low</code>
-on dimension 1 and to 0 on the other dimensions. The person identifying dimension
-d is pinned to <code>fix_high</code> on dimension d and to 0 on the other dimensions.
+With <code>const_type="persons"</code>, <code>num_dim + 1</code> persons should be pinned. The person
+to pin can be specified with
+<code>restrict_ind_high</code> and <code>restrict_ind_low</code>, and they are pinned to <code>fix_high</code> and <code>fix_low</code>
+on dimension 1 and to 0 on the other dimensions (important point: they must have
+no relationship to other dimensions).
 
-With <code>const_type="items"</code>, the discriminations are constrained to be lower
-triangular. The item in <code>restrict_ind_high</code> has a discrimination of 0 on
-dimensions 2 to <code>num_dim</code>, and the item identifying dimension d has a
-discrimination of 0 on the dimensions after d and the same strongly positive prior
-on dimension d that <code>restrict_ind_high</code> has on dimension 1. With positive
-discriminations (both <code>discrim_reg_lb</code> and <code>discrim_reg_upb</code> positive), the
-identifying items and persons are still used, because positive discriminations
-alone don't fix the rotation.
+With <code>const_type="items"</code>, the discriminations work similarly&ndash;the items specified in <code>restrict_ind_high</code> have
+a discrimination of 0 on
+dimensions 2 to <code>num_dim</code>. With positive
+discriminations (i.e., the traditional IRT model, when both <code>discrim_reg_lb</code> and <code>discrim_reg_upb</code> are positive), you
+can still specify persons/items to pin because the positivity constraint
+alone won't identify multiple dimensions.
 
-The dimensions share the same priors, and each has its own time series in
-time-varying models. Person covariates have a separate effect on each dimension,
-and item covariates on each dimension's discriminations. Missingness
-discriminations aren't constrained, since the observed discriminations already
-fix the rotation. With <code>discrim_corr=TRUE</code>, the same correlation applies to the
-observed and missingness discriminations of every dimension.
+It's important to note that person-level hierarchical covariates have a separate effect on each dimension,
+and relatedly for item covariates on each dimension's discriminations. Correlation of
+observed and missingness discrimination (<code>discrim_corr=TRUE</code>) works as
+expected across dimensions.
 
-The parameters for dimension 1 keep their usual names (for example <code>L_full</code>,
-<code>sigma_reg_free</code> and <code>L_tp1</code>), and those for dimensions 2 to <code>num_dim</code> end in <code style="white-space: pre;">_d</code>
-(for example <code>L_full_d[person, d - 1]</code>). Summaries and plots have a <code>Dimension</code>
-column or a <code>dim</code> argument.
+If a multi-dimensional model is fitted, the user can specify the <code>dim</code> argument in plotting and summary
+functions where applicable to access the estimates for that specific dimension.
 
 
 
@@ -783,7 +787,7 @@ column or a <code>dim</code> argument.
 
 <code>id_make()</code> for pre-processing data,
 <code>id_plot_persons()</code> for plotting results,
-<code>summary()</code> for obtaining posterior quantiles,
+summary() for obtaining posterior quantiles,
 <code>id_post_pred()</code> for producing predictive replications.
 
 
@@ -791,6 +795,7 @@ column or a <code>dim</code> argument.
 ### Examples
 ```{r, warning=FALSE, message=FALSE, eval=TRUE}
 library("idealstan")
+
 
 
 # First we can simulate data for an IRT 2-PL model that is inflated for missing data

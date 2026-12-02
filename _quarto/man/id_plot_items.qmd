@@ -113,6 +113,7 @@ library("idealstan")
 
 
 
+
 # absences become missing values, and the votes 0 (No) and 1 (Yes)
 senate114$cast_code <- ifelse(senate114$cast_code=="Absent", NA,
                               as.integer(senate114$cast_code) - 1L)

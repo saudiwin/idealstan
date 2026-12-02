@@ -41,12 +41,14 @@ compared to their true values.
 library("idealstan")
 
 
+
 sim <- id_sim_gen()
 est <- id_estimate(sim, model_type=1, fixtype='vb_full',
                    use_method="pathfinder", nchains=2, ncores=2)
 id_plot_sims(est)               # RMSE (default)
 id_plot_sims(est, type='Residuals')
 id_plot_sims(est, type='Coverage')
+
 
 
 

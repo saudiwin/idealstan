@@ -75,6 +75,7 @@ If <code>return_data=TRUE</code>, a list with elements <code>plot</code> and <co
 library("idealstan")
 
 
+
 sim <- id_sim_gen()
 est <- id_estimate(sim, model_type=1, fixtype='vb_full',
                    use_method="pathfinder", nchains=2, ncores=2)
@@ -82,6 +83,7 @@ est <- id_estimate(sim, model_type=1, fixtype='vb_full',
 id_plot_all_hist(est, params='person')
 # plot item discrimination parameters
 id_plot_all_hist(est, params='obs_discrim')
+
 
 
 

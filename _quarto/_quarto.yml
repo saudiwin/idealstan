@@ -31,6 +31,8 @@ website:
             file: man/delaware.qmd
           - text: derive_chain
             file: man/derive_chain.qmd
+          - text: id_backend_available
+            file: man/id_backend_available.qmd
           - text: id_estimate
             file: man/id_estimate.qmd
           - text: id_extract-idealstan-method

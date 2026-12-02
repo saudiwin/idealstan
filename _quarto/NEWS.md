@@ -37,6 +37,10 @@
 * `id_estimate()` warns when an inflated model has no missing outcomes, and stops
   when the same person or item is in both `restrict_ind_high` and
   `restrict_ind_low`.
+* `id_backend_available()` says whether the backend that `id_estimate()` would use
+  ('cmdstanr' with CmdStan, or 'stanr') is installed. The examples that estimate
+  models run only when it is, so they no longer fail where neither is installed, as
+  in CRAN's checks with `--run-donttest`.
 
 ## Changes that can alter results
 

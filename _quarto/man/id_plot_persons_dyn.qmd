@@ -190,6 +190,7 @@ library("idealstan")
 
 
 
+
 # First create data and run a model
 
 # absences become missing values, and the votes 0 (No) and 1 (Yes)
@@ -215,6 +216,7 @@ restrict_ind_low = "WARREN, Elizabeth")
 # the results of the person/legislator ideal points
 
 id_plot_persons_dyn(sen_est)
+
 
 
 

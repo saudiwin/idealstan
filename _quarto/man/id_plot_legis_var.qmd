@@ -117,6 +117,7 @@ plot with posterior intervals. If <code>return_data=TRUE</code>, a list with ele
 library("idealstan")
 
 
+
 data('senate114')
 senate114$cast_code <- ifelse(senate114$cast_code=="Absent", NA,
                               as.integer(senate114$cast_code) - 1L)
@@ -131,6 +132,7 @@ senate_time_fit <- id_estimate(senate_data,
                                restrict_ind_low="BARRASSO, John A.",
                                nchains=2, ncores=4)
 id_plot_legis_var(senate_time_fit)
+
 
 
 

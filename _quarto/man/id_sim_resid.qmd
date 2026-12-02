@@ -42,10 +42,12 @@ summarising posterior residuals relative to true parameter values.
 library("idealstan")
 
 
+
 sim <- id_sim_gen()
 est <- id_estimate(sim, model_type=1, fixtype='vb_full',
                    use_method="pathfinder", nchains=2, ncores=2)
 id_sim_resid(est)
+
 
 
 

@@ -64,6 +64,7 @@ No return value; called for side effects (launches the Shinystan interactive dia
 library("idealstan")
 
 
+
 data('senate114')
 senate114$cast_code <- ifelse(senate114$cast_code=="Absent", NA,
                               as.integer(senate114$cast_code) - 1L)
@@ -76,6 +77,7 @@ sen_est <- id_estimate(sen_data, model_type=1, use_method="pathfinder", fixtype=
 if(interactive()) {
   launch_shinystan(sen_est)
 }
+
 
 
 

@@ -1,0 +1,15 @@
+{
+  "hash": "3cc6dddcbd357b316f684d1d5ca2b454",
+  "result": {
+    "engine": "knitr",
+    "markdown": "## Check Whether Models Can Be Estimated {.unnumbered}\n\n\n### Description\n\n<code>id_estimate()</code> runs Stan with the 'cmdstanr' package, which needs a CmdStan\ninstallation, or with the 'stanr' package. Neither is on CRAN. This function\nsays whether the backend that <code>id_estimate()</code> would use is installed, so that\ncode can estimate models only when it is (the package's examples use it this\nway).\n\n\n\n### Usage\n\n<pre><code class='language-R'>id_backend_available(backend = NULL)\n</code></pre>\n\n\n### Arguments\n\n<table role = \"presentation\">\n<tr><td style = \"white-space: collapse; font-family: monospace; vertical-align: top\"><code id=\"backend\">backend</code></td>\n<td>\n<code>\"cmdstanr\"</code> or <code>\"stanr\"</code> to check that backend. If <code>NULL</code>\n(the default), the backend that <code>id_estimate()</code> uses when its <code>backend</code>\nargument isn't given: the option <code>idealstan.backend</code> if it is set, and\notherwise 'cmdstanr' if it and CmdStan are installed and 'stanr' if not.\n</td></tr>\n</table>\n\n\n### Value\n\n<code>TRUE</code> if the backend is installed and can run models, <code>FALSE</code> if\nnot.\n\n\n\n### Examples\n\n::: {.cell}\n\n```{.r .cell-code}\nlibrary(\"idealstan\")\n\nid_backend_available()\n```\n\n::: {.cell-output .cell-output-stdout}\n\n```\n[1] TRUE\n```\n\n\n:::\n\n```{.r .cell-code}\nid_backend_available(\"stanr\")\n```\n\n::: {.cell-output .cell-output-stdout}\n\n```\n[1] TRUE\n```\n\n\n:::\n:::\n\n",
+    "supporting": [],
+    "filters": [
+      "rmarkdown/pagebreak.lua"
+    ],
+    "includes": {},
+    "engineDependencies": {},
+    "preserve": {},
+    "postProcess": true
+  }
+}

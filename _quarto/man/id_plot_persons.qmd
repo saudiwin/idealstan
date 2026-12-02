@@ -160,6 +160,7 @@ library("idealstan")
 
 
 
+
 # First create data and run a model
 
 # absences become missing values, and the votes 0 (No) and 1 (Yes)
