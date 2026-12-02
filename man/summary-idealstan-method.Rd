@@ -53,6 +53,7 @@ A \code{\link[dplyr]{tibble}} data frame with parameters as rows and descriptive
 This function produces quantiles and standard deviations for the posterior samples of \code{idealstan} objects.
 }
 \examples{
+\dontshow{if (id_backend_available()) withAutoprint(\{ # examplesIf}
 \donttest{
 data('senate114')
 senate114$cast_code <- ifelse(senate114$cast_code=="Absent", NA,
@@ -64,4 +65,5 @@ sen_est <- id_estimate(sen_data, model_type=1, fixtype='vb_full', use_method="pa
 summary(sen_est, pars='ideal_pts')
 summary(sen_est, pars='items')
 }
+\dontshow{\}) # examplesIf}
 }

@@ -5,7 +5,10 @@ correlated discriminations, binomial outcomes and estimation with 'stanr', and f
 a number of bugs (see NEWS.md).
 
 ## Test environments
-* macOS Tahoe 26.7.3 (aarch64), R 4.6.1
+* local: macOS Tahoe 26.7.3 (aarch64), R 4.6.1
+* win-devel and win-release
+* GitHub Actions: macOS (R release), Windows (R release), Ubuntu (R devel, release
+  and oldrel-1)
 
 ## R CMD check results
 
@@ -17,6 +20,10 @@ a number of bugs (see NEWS.md).
   in Additional_repositories (`cmdstanr` was also suggested in version 1.0). The
   package checks that either is installed before estimating a model, and the tests
   and examples that need them are skipped on CRAN.
+* The `--run-donttest` check of version 1.0 (the 'donttest' additional issue) failed
+  because the examples went on to use the model that `id_estimate()` couldn't
+  estimate without 'cmdstanr'. The examples that estimate models now run only when
+  the new `id_backend_available()` finds 'cmdstanr' (with CmdStan) or 'stanr'.
 
 ## Downstream dependencies
 None.

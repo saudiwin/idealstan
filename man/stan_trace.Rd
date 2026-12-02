@@ -31,6 +31,7 @@ This function is a simple wrapper around \code{\link[bayesplot]{mcmc_trace}}.
 Please refer to that function's documentation for further options.
 }
 \examples{
+\dontshow{if (id_backend_available()) withAutoprint(\{ # examplesIf}
 \donttest{
 data('senate114')
 senate114$cast_code <- ifelse(senate114$cast_code=="Absent", NA,
@@ -42,4 +43,5 @@ sen_est <- id_estimate(sen_data, model_type=1,
            fixtype='vb_full', use_method="pathfinder", ncores=4)
 stan_trace(sen_est, par='L_full[1]')
 }
+\dontshow{\}) # examplesIf}
 }

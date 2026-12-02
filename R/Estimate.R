@@ -709,7 +709,8 @@ id_make <- function(score_data=NULL,
 #' time-varying models, and consequently will require significantly more persons or items to pin. Generally speaking,
 #' the number of persons or items will be equal to the total dimensions plus 1, and any pinned person or item
 #' will have a discrimination of 0 on other dimensions as they become reference persons/items (in a similar manner
-#' to how dummy variables are coded). More details are available in the package vignette at 
+#' to how dummy variables are coded). More details are available in the package vignette at
+#' <https://saudiwin.github.io/idealstan/vignettes/Multidimensional.html>.
 #' The  `num_dim` parameter sets the number of dimensions (default is 1). 
 #' Generally speaking, at least one person per dimension is needed for 
 #' identification as identification becomes increasingly more challenging with
@@ -730,7 +731,7 @@ id_make <- function(score_data=NULL,
 #'
 #' It's important to note that person-level hierarchical covariates have a separate effect on each dimension,
 #' and relatedly for item covariates on each dimension's discriminations. Correlation of 
-#' observed and missingness discrimination ()`discrim_corr=TRUE`) works as 
+#' observed and missingness discrimination (`discrim_corr=TRUE`) works as 
 #' expected across dimensions.
 #'
 #' If a multi-dimensional model is fitted, the user can specify the `dim` argument in plotting and summary 
@@ -991,9 +992,9 @@ id_make <- function(score_data=NULL,
 #' or a variational approximation if `use_method` is set to `"pathfinder"` or `"laplace"`. This object can then be passed to the plotting functions for further analysis.
 #' @seealso [id_make()] for pre-processing data,
 #' [id_plot_persons()] for plotting results,
-#' [summary()] for obtaining posterior quantiles,
+#' [summary()][summary,idealstan-method] for obtaining posterior quantiles,
 #' [id_post_pred()] for producing predictive replications.
-#' @examples
+#' @examplesIf id_backend_available()
 #' 
 #' # First we can simulate data for an IRT 2-PL model that is inflated for missing data
 #' library(ggplot2)

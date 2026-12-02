@@ -68,6 +68,7 @@ dot plot with associated high-density posterior interval (can be changed
 with \code{high_limit} and \code{low_limit} options).
 }
 \examples{
+\dontshow{if (id_backend_available()) withAutoprint(\{ # examplesIf}
 \donttest{
 data('senate114')
 senate114$cast_code <- ifelse(senate114$cast_code=="Absent", NA,
@@ -84,4 +85,5 @@ senate_time_fit <- id_estimate(senate_data,
                                nchains=2, ncores=4)
 id_plot_legis_var(senate_time_fit)
 }
+\dontshow{\}) # examplesIf}
 }

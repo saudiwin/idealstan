@@ -688,7 +688,7 @@ setMethod('id_model',signature(object='idealdata'),
 #' \code{future::plan(future::multicore, workers = 4)}; that plan is then used
 #' whatever the number of cores.
 #' @return A \code{\link[dplyr]{tibble}} data frame with parameters as rows and descriptive statistics as columns
-#' @examples
+#' @examplesIf id_backend_available()
 #' \donttest{
 #' data('senate114')
 #' senate114$cast_code <- ifelse(senate114$cast_code=="Absent", NA,
@@ -860,7 +860,7 @@ setMethod('summary',signature(object='idealstan'),
 #' 
 #' @param object A fitted \code{idealstan} object
 #' @param ... Other arguments passed on to underlying functions
-#' @examples
+#' @examplesIf id_backend_available()
 #' \donttest{
 #' data('senate114')
 #' senate114$cast_code <- ifelse(senate114$cast_code=="Absent", NA,
@@ -900,7 +900,7 @@ setGeneric('id_extract',signature='object',
 #' \code{'miss_discrim'} also return the parameters of dimensions 2 to D
 #' (\code{L_full_d}, \code{sigma_reg_d} and \code{sigma_abs_d}).
 #' @param ... Any additional arguments passed on to the \code{\link[rstan]{extract}} function.
-#' @examples
+#' @examplesIf id_backend_available()
 #' \donttest{
 #' data('senate114')
 #' senate114$cast_code <- ifelse(senate114$cast_code=="Absent", NA,
@@ -953,7 +953,7 @@ setGeneric('launch_shinystan',signature='object',
 #' @param ... Other parameters passed on to \code{\link[shinystan]{launch_shinystan}} and
 #' from there to \code{shiny::runApp()}, such as \code{port}. Whether a browser is
 #' opened is set with \code{options(shiny.launch.browser = )}.
-#' @examples
+#' @examplesIf id_backend_available()
 #' \donttest{
 #' data('senate114')
 #' senate114$cast_code <- ifelse(senate114$cast_code=="Absent", NA,
@@ -1006,7 +1006,7 @@ setMethod(launch_shinystan,signature(object='idealstan'),
 #' marginal effect in the scale of the outcome.
 #' @param object A fitted \code{idealstan} model
 #' @param ... Other values passed on to methods.
-#' @examples
+#' @examplesIf id_backend_available()
 #' \donttest{
 #' data('senate114')
 #' senate114$cast_code <- ifelse(senate114$cast_code=="Absent", NA,
@@ -1070,7 +1070,7 @@ setGeneric('id_me',
 #' @param eps Parameter for numerical differentiation (usually does not need to be changed)
 #' passed on to [id_post_pred]
 #' @param ... Additional arguments passed on to [id_post_pred]
-#' @examples
+#' @examplesIf id_backend_available()
 #' \donttest{
 #' data('senate114')
 #' senate114$cast_code <- ifelse(senate114$cast_code=="Absent", NA,
@@ -1289,7 +1289,7 @@ setMethod('id_me',signature(object='idealstan'),
 #' @param object A fitted \code{idealstan} model
 #' @importFrom bayesplot mcmc_trace
 #' @param ... Other options passed on to \code{\link[rstan]{stan_trace}}
-#' @examples
+#' @examplesIf id_backend_available()
 #' \donttest{
 #' data('senate114')
 #' senate114$cast_code <- ifelse(senate114$cast_code=="Absent", NA,
@@ -1326,7 +1326,7 @@ setGeneric('stan_trace',
 #' @param object A fitted \code{idealstan} model
 #' @param par The character string  name of a parameter in the model
 #' @param ... Other options passed on to \code{\link[bayesplot]{mcmc_trace}}
-#' @examples
+#' @examplesIf id_backend_available()
 #' \donttest{
 #' data('senate114')
 #' senate114$cast_code <- ifelse(senate114$cast_code=="Absent", NA,

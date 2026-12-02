@@ -45,6 +45,7 @@ This function produces density plots of the different types of parameters in an 
 parameters, and person (legislator) ideal points.
 }
 \examples{
+\dontshow{if (id_backend_available()) withAutoprint(\{ # examplesIf}
 \donttest{
 sim <- id_sim_gen()
 est <- id_estimate(sim, model_type=1, fixtype='vb_full',
@@ -54,4 +55,5 @@ id_plot_all_hist(est, params='person')
 # plot item discrimination parameters
 id_plot_all_hist(est, params='obs_discrim')
 }
+\dontshow{\}) # examplesIf}
 }

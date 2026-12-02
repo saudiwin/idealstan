@@ -17,10 +17,12 @@ parameters in the model.
 This plotting function displays a histogram of the Rhat values of all parameters in an \code{idealstan} model.
 }
 \examples{
+\dontshow{if (id_backend_available()) withAutoprint(\{ # examplesIf}
 \donttest{
 sim <- id_sim_gen()
 est <- id_estimate(sim, model_type=1, fixtype='vb_full',
                    use_method="pathfinder", nchains=2, ncores=2)
 id_plot_rhats(est)
 }
+\dontshow{\}) # examplesIf}
 }

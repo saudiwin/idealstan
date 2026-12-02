@@ -29,5 +29,10 @@ Useful links:
 \author{
 \strong{Maintainer}: Robert Kubinec \email{bobkubinec@gmail.com}
 
+Authors:
+\itemize{
+  \item Robert Kubinec \email{bobkubinec@gmail.com}
+}
+
 }
 \keyword{internal}

@@ -36,6 +36,7 @@ informative names.
 All parameters are returned in the order in which they were input into the \code{\link{id_make}} function.
 }
 \examples{
+\dontshow{if (id_backend_available()) withAutoprint(\{ # examplesIf}
 \donttest{
 data('senate114')
 senate114$cast_code <- ifelse(senate114$cast_code=="Absent", NA,
@@ -51,4 +52,5 @@ if(interactive()) {
 }
 
 }
+\dontshow{\}) # examplesIf}
 }

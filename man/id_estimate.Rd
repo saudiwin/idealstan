@@ -399,7 +399,7 @@ statements to the console. A level of 1 will print log-probability before
 and after likelihood functions are calculated. A level of 2 will also
 print out the log probability contributions of priors. Default is 0.}
 
-\item{...}{Additional parameters passed on to Stan's sampling engine. See \link[cmdstanr:model-method-sample]{cmdstanr::sample} for more information
+\item{...}{Additional parameters passed on to Stan's sampling engine. See \link[cmdstanr:sample]{cmdstanr::sample} for more information
 (stanr's \verb{$sample()}, \verb{$pathfinder()} and \verb{$laplace()} methods take the same arguments,
 other than those for CmdStan's output files).}
 }
@@ -503,7 +503,7 @@ The parameter \code{fixtype} enables you to change the type of identification us
 does not require any further
 information from you in order for the model to be fit. In this version of identification,
 an unidentified model is run using
-variational Bayesian inference (see \code{\link[rstan:stanmodel-method-vb]{rstan::vb()}}). The function will then select two
+variational Bayesian inference (see \code{\link[rstan:vb]{rstan::vb()}}). The function will then select two
 persons/legislators or items/bills that end up on either end of the ideal point spectrum,
 and pin their ideal points
 to those specific values.
@@ -531,39 +531,44 @@ necessary in difficult cases.
 
 \section{Multidimensional Models}{
 
-With \code{num_dim} greater than 1, the ideal points can be rotated as well as reflected
-without changing the likelihood, so one more person or item is needed for each
-extra dimension (\code{restrict_ind_dim}, or chosen automatically with
-\code{fixtype="vb_full"}).
+\code{idealstan} can also fit models with more than one dimension.
+These are compensatory dimensions, meaning they are linear and additive. That is,
+we can think of the decision-making of actors as taking into account each dimension as a separate component
+where the different components (dimensions) do not interact. This feature of multidimensional models makes identification more challenging, especially for
+time-varying models, and consequently will require significantly more persons or items to pin. Generally speaking,
+the number of persons or items will be equal to the total dimensions plus 1, and any pinned person or item
+will have a discrimination of 0 on other dimensions as they become reference persons/items (in a similar manner
+to how dummy variables are coded). More details are available in the package vignette at
+\url{https://saudiwin.github.io/idealstan/vignettes/Multidimensional.html}.
+The  \code{num_dim} parameter sets the number of dimensions (default is 1).
+Generally speaking, at least one person per dimension is needed for
+identification as identification becomes increasingly more challenging with
+extra dimensions. To specify the number use the argument \code{restrict_ind_dim}.
 
-With \code{const_type="persons"}, \code{num_dim + 1} persons are pinned. The persons in
-\code{restrict_ind_high} and \code{restrict_ind_low} are pinned to \code{fix_high} and \code{fix_low}
-on dimension 1 and to 0 on the other dimensions. The person identifying dimension
-d is pinned to \code{fix_high} on dimension d and to 0 on the other dimensions.
+With \code{const_type="persons"}, \code{num_dim + 1} persons should be pinned. The person
+to pin can be specified with
+\code{restrict_ind_high} and \code{restrict_ind_low}, and they are pinned to \code{fix_high} and \code{fix_low}
+on dimension 1 and to 0 on the other dimensions (important point: they must have
+no relationship to other dimensions).
 
-With \code{const_type="items"}, the discriminations are constrained to be lower
-triangular. The item in \code{restrict_ind_high} has a discrimination of 0 on
-dimensions 2 to \code{num_dim}, and the item identifying dimension d has a
-discrimination of 0 on the dimensions after d and the same strongly positive prior
-on dimension d that \code{restrict_ind_high} has on dimension 1. With positive
-discriminations (both \code{discrim_reg_lb} and \code{discrim_reg_upb} positive), the
-identifying items and persons are still used, because positive discriminations
-alone don't fix the rotation.
+With \code{const_type="items"}, the discriminations work similarly--the items specified in \code{restrict_ind_high} have
+a discrimination of 0 on
+dimensions 2 to \code{num_dim}. With positive
+discriminations (i.e., the traditional IRT model, when both \code{discrim_reg_lb} and \code{discrim_reg_upb} are positive), you
+can still specify persons/items to pin because the positivity constraint
+alone won't identify multiple dimensions.
 
-The dimensions share the same priors, and each has its own time series in
-time-varying models. Person covariates have a separate effect on each dimension,
-and item covariates on each dimension's discriminations. Missingness
-discriminations aren't constrained, since the observed discriminations already
-fix the rotation. With \code{discrim_corr=TRUE}, the same correlation applies to the
-observed and missingness discriminations of every dimension.
+It's important to note that person-level hierarchical covariates have a separate effect on each dimension,
+and relatedly for item covariates on each dimension's discriminations. Correlation of
+observed and missingness discrimination (\code{discrim_corr=TRUE}) works as
+expected across dimensions.
 
-The parameters for dimension 1 keep their usual names (for example \code{L_full},
-\code{sigma_reg_free} and \code{L_tp1}), and those for dimensions 2 to \code{num_dim} end in \verb{_d}
-(for example \code{L_full_d[person, d - 1]}). Summaries and plots have a \code{Dimension}
-column or a \code{dim} argument.
+If a multi-dimensional model is fitted, the user can specify the \code{dim} argument in plotting and summary
+functions where applicable to access the estimates for that specific dimension.
 }
 
 \examples{
+\dontshow{if (id_backend_available()) withAutoprint(\{ # examplesIf}
 
 # First we can simulate data for an IRT 2-PL model that is inflated for missing data
 library(ggplot2)
@@ -642,7 +647,7 @@ restrict_ind_low = "WARREN, Elizabeth")
 
 id_plot_persons(sen_est)
 }
-
+\dontshow{\}) # examplesIf}
 }
 \references{
 \enumerate{
@@ -655,6 +660,6 @@ id_plot_persons(sen_est)
 \seealso{
 \code{\link[=id_make]{id_make()}} for pre-processing data,
 \code{\link[=id_plot_persons]{id_plot_persons()}} for plotting results,
-\code{\link[=summary]{summary()}} for obtaining posterior quantiles,
+\link[=summary,idealstan-method]{summary()} for obtaining posterior quantiles,
 \code{\link[=id_post_pred]{id_post_pred()}} for producing predictive replications.
 }

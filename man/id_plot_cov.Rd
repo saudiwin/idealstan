@@ -84,6 +84,7 @@ Note that the function produces a \code{ggplot2} object, which can
 be further modified with \code{ggplot2} functions.
 }
 \examples{
+\dontshow{if (id_backend_available()) withAutoprint(\{ # examplesIf}
 \donttest{
 # Fit a model with a person-level covariate
 data('senate114')
@@ -102,4 +103,5 @@ id_plot_cov(sen_cov_est, calc_param='age')
 # Plot the raw person-level covariate coefficients
 id_plot_cov(sen_cov_est)
 }
+\dontshow{\}) # examplesIf}
 }

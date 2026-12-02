@@ -29,6 +29,7 @@ then the function will calculate the difference between these two values instead
 using numerical differentation.
 }
 \examples{
+\dontshow{if (id_backend_available()) withAutoprint(\{ # examplesIf}
 \donttest{
 data('senate114')
 senate114$cast_code <- ifelse(senate114$cast_code=="Absent", NA,
@@ -42,4 +43,5 @@ sen_cov_est <- id_estimate(sen_cov, model_type=1, fixtype='vb_full',
 me <- id_me(sen_cov_est, covariate='age', draws=50)
 me$sum_ideal_effects
 }
+\dontshow{\}) # examplesIf}
 }

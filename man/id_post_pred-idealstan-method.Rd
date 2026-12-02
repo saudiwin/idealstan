@@ -97,6 +97,7 @@ in the score/vote matrix.
 Also see \code{help("posterior_predict", package = "rstanarm")}
 }
 \examples{
+\dontshow{if (id_backend_available()) withAutoprint(\{ # examplesIf}
 \donttest{
 sim <- id_sim_gen()
 est <- id_estimate(sim, model_type=1, fixtype='vb_full',
@@ -106,4 +107,5 @@ ppc <- id_post_pred(est, draws=50)
 # log-likelihood matrix (for loo)
 ll <- id_post_pred(est, type='log_lik')
 }
+\dontshow{\}) # examplesIf}
 }

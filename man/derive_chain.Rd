@@ -22,6 +22,7 @@ log-likelihood matrix. See the package vignette How to Evaluate Models
 for more details.
 }
 \examples{
+\dontshow{if (id_backend_available()) withAutoprint(\{ # examplesIf}
 \donttest{
 sim <- id_sim_gen()
 est <- id_estimate(sim, model_type=1, fixtype='vb_full',
@@ -31,4 +32,5 @@ chain_ids <- derive_chain(ll)
 # use with loo
 loo::loo(exp(ll), r_eff=loo::relative_eff(exp(ll), chain_id=chain_ids))
 }
+\dontshow{\}) # examplesIf}
 }

@@ -68,6 +68,7 @@ fitted \code{idealstan} object. It can display both observed (non-inflated) and
 missing (inflated) item parameters.
 }
 \examples{
+\dontshow{if (id_backend_available()) withAutoprint(\{ # examplesIf}
 \donttest{
 
 # absences become missing values, and the votes 0 (No) and 1 (Yes)
@@ -100,5 +101,5 @@ id_plot_items(fitted_model, item_type = "observed")
 # Plot specific items only
 id_plot_items(fitted_model, include = c("224", "368", "391"))
 }
-
+\dontshow{\}) # examplesIf}
 }

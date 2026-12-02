@@ -23,10 +23,12 @@ Residual function for checking estimated samples compared to true simulation sco
 Returns a data frame with residuals plus quantiles.
 }
 \examples{
+\dontshow{if (id_backend_available()) withAutoprint(\{ # examplesIf}
 \donttest{
 sim <- id_sim_gen()
 est <- id_estimate(sim, model_type=1, fixtype='vb_full',
                    use_method="pathfinder", nchains=2, ncores=2)
 id_sim_resid(est)
 }
+\dontshow{\}) # examplesIf}
 }

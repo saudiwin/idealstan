@@ -24,6 +24,20 @@ test_that("the backend is taken from the argument, then the option", {
   expect_error(.pick_backend(), "backend must be one of")
 })
 
+test_that("id_backend_available checks the backend id_estimate would use", {
+  old <- options(idealstan.backend = NULL)
+  on.exit(options(old))
+
+  expect_identical(id_backend_available("stanr"), rlang::is_installed("stanr"))
+  expect_identical(id_backend_available("cmdstanr"), .cmdstan_ready())
+  expect_identical(id_backend_available(),
+                   id_backend_available(.pick_backend()))
+  expect_error(id_backend_available("rstan"), "backend must be one of")
+
+  options(idealstan.backend = "stanr")
+  expect_identical(id_backend_available(), rlang::is_installed("stanr"))
+})
+
 test_that("stanr data give containers of one element their dimensions", {
   model <- stub_model(data = list(N = 0, fix_high = 1, restrict_high = 1, B = 2,
                                   legis_pred = 2))

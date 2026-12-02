@@ -51,7 +51,7 @@ responses, make the predictions with \code{id_post_pred(..., output='observed')}
 \code{observed_only=TRUE} then makes sure that they are, and gives an error for
 predictions that include the missing category.}
 
-\item{...}{Other arguments passed on to \code{\link[bayesplot:PPC-discrete]{bayesplot::ppc_bars()}}}
+\item{...}{Other arguments passed on to \code{\link[bayesplot:ppc_bars]{bayesplot::ppc_bars()}}}
 }
 \value{
 A \code{ggplot2} object (from the \code{bayesplot} package) comparing observed and
@@ -63,9 +63,9 @@ This function is the actual method for generating posterior distributions
 from a fitted \code{idealstan} model.
 }
 \details{
-This function is a wrapper around \code{\link[bayesplot:PPC-discrete]{bayesplot::ppc_bars()}},
-\code{\link[bayesplot:PPC-distributions]{bayesplot::ppc_dens_overlay()}} and
-\code{\link[bayesplot:PPC-distributions]{bayesplot::ppc_violin_grouped()}} that plots the posterior predictive distribution
+This function is a wrapper around \code{\link[bayesplot:ppc_bars]{bayesplot::ppc_bars()}},
+\code{\link[bayesplot:ppc_dens_overlay]{bayesplot::ppc_dens_overlay()}} and
+\code{\link[bayesplot:ppc_violin_grouped]{bayesplot::ppc_violin_grouped()}} that plots the posterior predictive distribution
 derived from \code{\link[=id_post_pred]{id_post_pred()}} against the original data.
 Because \code{idealstan} allows for different distributions for each item,
 this function can either produce one predictive distribution for all items
@@ -84,6 +84,7 @@ to \code{item}, you can see how well the model predictions compare to the true v
 for that specific item.
 }
 \examples{
+\dontshow{if (id_backend_available()) withAutoprint(\{ # examplesIf}
 \donttest{
 sim <- id_sim_gen()
 est <- id_estimate(sim, model_type=1, fixtype='vb_full',
@@ -93,4 +94,5 @@ id_plot_ppc(est, ppc_pred=ppc)
 # per-item plots
 id_plot_ppc(est, ppc_pred=ppc, combine_item=FALSE, prompt_plot=FALSE)
 }
+\dontshow{\}) # examplesIf}
 }

@@ -35,6 +35,7 @@ underlying MCMC sampling. It works with models fitted with either backend ('cmds
 sampler diagnostics, so only their draws are shown.
 }
 \examples{
+\dontshow{if (id_backend_available()) withAutoprint(\{ # examplesIf}
 \donttest{
 data('senate114')
 senate114$cast_code <- ifelse(senate114$cast_code=="Absent", NA,
@@ -50,6 +51,7 @@ if(interactive()) {
 }
 
 }
+\dontshow{\}) # examplesIf}
 }
 \seealso{
 \code{\link[shinystan]{shinystan}}

@@ -25,6 +25,7 @@ Function that computes how often the true value of the parameter is included wit
 95/5 high posterior density interval
 }
 \examples{
+\dontshow{if (id_backend_available()) withAutoprint(\{ # examplesIf}
 \donttest{
 sim <- id_sim_gen()
 est <- id_estimate(sim, model_type=1, fixtype='vb_full',
@@ -33,4 +34,5 @@ cov <- id_sim_coverage(est)
 # average coverage across all person ideal points
 mean(cov[['Person Ideal Points']]$avg)
 }
+\dontshow{\}) # examplesIf}
 }

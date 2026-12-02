@@ -49,6 +49,7 @@ Function to compare two fitted idealstan models by plotting ideal points. Assume
 is the same for both models.
 }
 \examples{
+\dontshow{if (id_backend_available()) withAutoprint(\{ # examplesIf}
 \donttest{
 # Fit the same data under two different model types and compare ideal points
 sim <- id_sim_gen()
@@ -58,4 +59,5 @@ est2 <- id_estimate(sim, model_type=2, fixtype='vb_full',
                     use_method="pathfinder", nchains=2, ncores=2)
 id_plot_compare(est1, est2)
 }
+\dontshow{\}) # examplesIf}
 }

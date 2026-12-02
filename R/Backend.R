@@ -102,6 +102,32 @@
 
 }
 
+#' Check Whether Models Can Be Estimated
+#'
+#' [id_estimate()] runs Stan with the 'cmdstanr' package, which needs a CmdStan
+#' installation, or with the 'stanr' package. Neither is on CRAN. This function
+#' says whether the backend that [id_estimate()] would use is installed, so that
+#' code can estimate models only when it is (the package's examples use it this
+#' way).
+#'
+#' @param backend `"cmdstanr"` or `"stanr"` to check that backend. If `NULL`
+#'   (the default), the backend that [id_estimate()] uses when its `backend`
+#'   argument isn't given: the option `idealstan.backend` if it is set, and
+#'   otherwise 'cmdstanr' if it and CmdStan are installed and 'stanr' if not.
+#' @return `TRUE` if the backend is installed and can run models, `FALSE` if
+#'   not.
+#' @examples
+#' id_backend_available()
+#' id_backend_available("stanr")
+#' @export
+id_backend_available <- function(backend=NULL) {
+
+  backend <- .pick_backend(backend)
+
+  if(backend == "stanr") is_installed("stanr") else .cmdstan_ready()
+
+}
+
 #' Compile a Stan program
 #'
 #' `threads` (CmdStan's `STAN_THREADS`, not set if `NULL`) and `optim`

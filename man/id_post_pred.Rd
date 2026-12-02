@@ -22,10 +22,11 @@ per model type). If \code{type="log_lik"}, a draws-by-observations \code{matrix}
 \code{log_lik} with a \code{chain_order} attribute for use with \code{\link{derive_chain}}.
 }
 \description{
-This function is a generic that is used to match the functions used with \code{\link[bayesplot:PPC-discrete]{bayesplot::ppc_bars()}} to calculate
+This function is a generic that is used to match the functions used with \code{\link[bayesplot:ppc_bars]{bayesplot::ppc_bars()}} to calculate
 the posterior predictive distribution of the data given the model.
 }
 \examples{
+\dontshow{if (id_backend_available()) withAutoprint(\{ # examplesIf}
 \donttest{
 sim <- id_sim_gen()
 est <- id_estimate(sim, model_type=1, fixtype='vb_full',
@@ -33,4 +34,5 @@ est <- id_estimate(sim, model_type=1, fixtype='vb_full',
 ppc <- id_post_pred(est, draws=50)
 ll  <- id_post_pred(est, type='log_lik')
 }
+\dontshow{\}) # examplesIf}
 }

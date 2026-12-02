@@ -119,6 +119,7 @@ which side will be voting which way. For that reason, the legislators/persons ar
 make it clear.
 }
 \examples{
+\dontshow{if (id_backend_available()) withAutoprint(\{ # examplesIf}
 
 \donttest{
 
@@ -148,4 +149,5 @@ restrict_ind_low = "WARREN, Elizabeth")
 
 id_plot_persons_dyn(sen_est)
 }
+\dontshow{\}) # examplesIf}
 }

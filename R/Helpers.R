@@ -1253,8 +1253,6 @@ process_init_pathfinder <- function(init, num_procs, model_variables = NULL,
 
 
 
-#' Helper function for preparing person ideal point plot data
-#' @noRd
 #' Group labels of the group IDs in the score matrix
 #'
 #' `group_id` is a factor of the groups' labels. In objects made with idealstan
@@ -1283,6 +1281,8 @@ process_init_pathfinder <- function(init, num_procs, model_variables = NULL,
 
 }
 
+#' Helper function for preparing person ideal point plot data
+#' @noRd
 .prepare_legis_data <- function(object,
                                 high_limit=NULL,
                                 low_limit=NULL,

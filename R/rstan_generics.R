@@ -12,7 +12,7 @@
 #'   matrix, where \eqn{D} is the number of draws from the posterior predictive
 #'   distribution and \eqn{N} is the number of data points being predicted per
 #'   draw.
-#' @examples
+#' @examplesIf id_backend_available()
 #' \donttest{
 #' sim <- id_sim_gen()
 #' est <- id_estimate(sim, model_type=1, fixtype='vb_full',
@@ -86,7 +86,7 @@ setGeneric('id_post_pred',signature='object',
 #' @param use_chain ID of MCMC chain to use rather than all chains (the default). 
 #' @param skip_cov Whether to skip adding in hierarchical person-level covariates. Defaults to FALSE.
 #' @param ... Any other arguments passed on to posterior_predict (currently none available)
-#' @examples
+#' @examplesIf id_backend_available()
 #' \donttest{
 #' sim <- id_sim_gen()
 #' est <- id_estimate(sim, model_type=1, fixtype='vb_full',
@@ -428,7 +428,7 @@ setMethod('id_post_pred',signature(object='idealstan'),function(object,
 #' 
 #' @param object A fitted `idealstan` object
 #' @param ... Other arguments passed on to [bayesplot::ppc_bars()]
-#' @examples
+#' @examplesIf id_backend_available()
 #' \donttest{
 #' sim <- id_sim_gen()
 #' est <- id_estimate(sim, model_type=1, fixtype='vb_full',
@@ -493,7 +493,7 @@ setGeneric('id_plot_ppc',signature='object',
 #' `observed_only=TRUE` then makes sure that they are, and gives an error for
 #' predictions that include the missing category.
 #' @param ... Other arguments passed on to [bayesplot::ppc_bars()]
-#' @examples
+#' @examplesIf id_backend_available()
 #' \donttest{
 #' sim <- id_sim_gen()
 #' est <- id_estimate(sim, model_type=1, fixtype='vb_full',
@@ -721,7 +721,7 @@ setMethod('id_plot_ppc',signature(object='idealstan'),function(object,
 #' 
 #' @param ll_matrix A log-likelihood matrix as produced by the [id_post_pred()]
 #' function
-#' @examples
+#' @examplesIf id_backend_available()
 #' \donttest{
 #' sim <- id_sim_gen()
 #' est <- id_estimate(sim, model_type=1, fixtype='vb_full',

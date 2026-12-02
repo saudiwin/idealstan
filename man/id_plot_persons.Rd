@@ -99,6 +99,7 @@ persons/groups, consider using the \code{include} option to only compare a speci
 of persons/groups.
 }
 \examples{
+\dontshow{if (id_backend_available()) withAutoprint(\{ # examplesIf}
 
 \donttest{
 
@@ -127,5 +128,5 @@ restrict_ind_low = "WARREN, Elizabeth")
 
 id_plot_persons(sen_est)
 }
-
+\dontshow{\}) # examplesIf}
 }
