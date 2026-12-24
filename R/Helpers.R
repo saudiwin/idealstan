@@ -1628,10 +1628,24 @@ process_init_pathfinder <- function(init, num_procs, model_variables = NULL,
                                       discrim_reg_upb,
                                       discrim_reg_lb,
                                       discrim_miss_upb,
-                                      discrim_miss_lb) {
+                                      discrim_miss_lb,
+                                      num_corr = 0L) {
     
+   num_corr <- if (is.null(num_corr)) 0L else as.integer(num_corr)
+   num_uncorr <- num_bills - num_corr
+   reg_mid <- discrim_reg_lb + discrim_reg_upb / 2
+   abs_mid <- discrim_miss_lb + discrim_miss_upb / 2
+   reg_init <- if (num_corr > 0L && pos_discrim == 0) {
+     pmin(pmax(reg_mid + rnorm(num_bills, sd = 0.05 * discrim_reg_upb),
+               discrim_reg_lb + 0.1 * discrim_reg_upb),
+          discrim_reg_lb + 0.9 * discrim_reg_upb)
+   } else {
+     rep(reg_mid, num_bills)
+   }
+
    out_list <-  list(
-      sigma_abs_free = rep( (discrim_miss_lb + (discrim_miss_upb + discrim_miss_lb))/2,num_bills),
+      sigma_abs_uncorr = if (num_uncorr > 0L) array(rep(abs_mid, num_uncorr), dim = num_uncorr) else numeric(0),
+      z_abs_raw = if (num_corr > 0L) array(rnorm(num_corr, sd = 0.25), dim = num_corr) else numeric(0),
       #L_full = rep(0L,num_legis),
       L_full = rnorm(num_legis),
       m_sd_free = runif(gp_N, 0.25, .75),
@@ -1639,7 +1653,7 @@ process_init_pathfinder <- function(init, num_procs, model_variables = NULL,
       ls_int_abs = rnorm(num_ls),
       L_tp1_var = if (T > 1 && time_proc != 5) array(rep(0L,num_legis * T), dim = c(T, num_legis)) else array(numeric(0), dim = c(T, 0)),
       L_AR1 = if (T > 1 && time_proc == 3) rep(0.1,num_legis) else numeric(0),
-      sigma_reg_free = rep((discrim_reg_lb +  (discrim_reg_upb + discrim_reg_lb))/2,num_bills),
+      sigma_reg_free = reg_init,
       legis_x = rnorm(LX,sd=0.25),
       sigma_reg_x = rnorm(SRX,sd=0.25),
       sigma_abs_x = rnorm(SAX,sd=0.25),
@@ -1737,9 +1751,10 @@ process_init_pathfinder <- function(init, num_procs, model_variables = NULL,
                                          this_data$discrim_reg_upb,
                                          this_data$discrim_reg_lb,
                                          this_data$discrim_miss_upb,
-                                         this_data$discrim_miss_lb)
+                                         this_data$discrim_miss_lb,
+                                         num_corr = this_data$num_corr)
 
-  base_params$discrim_rho <- rep(0, as.integer(isTRUE(this_data$num_corr > 0)))
+  base_params$discrim_rho <- if (isTRUE(this_data$num_corr > 0)) array(0, dim = 1L) else numeric(0)
 
   base_params <- c(base_params, .init_extra_dims(this_data))
 
@@ -2805,12 +2820,26 @@ return(as.vector(idx))
 
   masks <- .dim_masks(this_data)
   num_reg_d <- sum(!masks$zero)
+  corr_items <- as.integer(this_data$corr_items)
+  is_corr_d <- matrix(FALSE, this_data$num_bills, Dm)
+  if(Dm > 0 && length(corr_items) > 0) {
+    is_corr_d[corr_items, ] <- !masks$zero[corr_items, , drop = FALSE] &
+                               !masks$anchor[corr_items, , drop = FALSE]
+  }
+  num_corr_d <- sum(is_corr_d)
+  num_uncorr_d <- this_data$num_bills * Dm - num_corr_d
 
   # discriminations start at the middle of their prior's range, and the items
   # identifying dimensions 2 to D at the mean of the pinned prior
   reg_lb <- this_data$discrim_reg_lb
   reg_mid <- if(this_data$pos_discrim == 1) this_data$discrim_reg_scale else reg_lb + this_data$discrim_reg_upb / 2
   reg_d <- matrix(reg_mid, this_data$num_bills, Dm)
+  if(num_corr_d > 0 && this_data$pos_discrim == 0) {
+    reg_d <- matrix(pmin(pmax(reg_mid + rnorm(this_data$num_bills * Dm, sd = 0.05 * this_data$discrim_reg_upb),
+                              reg_lb + 0.1 * this_data$discrim_reg_upb),
+                         reg_lb + 0.9 * this_data$discrim_reg_upb),
+                    this_data$num_bills, Dm)
+  }
   if(any(masks$anchor)) {
     reg_d[masks$anchor] <- .mean_gbeta(this_data$restrict_N_high[1], this_data$restrict_sd_high[1],
                                        a=reg_lb, b=this_data$discrim_reg_upb + reg_lb)
@@ -2818,8 +2847,9 @@ return(as.vector(idx))
 
   out <- list(L_full_d=matrix(rnorm(N * Dm), N, Dm),
        sigma_reg_d_free=array(t(reg_d)[!t(masks$zero)]),
-       sigma_abs_d=matrix(this_data$discrim_miss_lb + this_data$discrim_miss_upb / 2,
-                          this_data$num_bills, Dm),
+       sigma_abs_d_uncorr=if(num_uncorr_d > 0) array(rep(this_data$discrim_miss_lb + this_data$discrim_miss_upb / 2,
+                                                         num_uncorr_d), dim = num_uncorr_d) else numeric(0),
+       z_abs_d_raw=if(num_corr_d > 0) array(rnorm(num_corr_d, sd = 0.25), dim = num_corr_d) else numeric(0),
        legis_x_d=matrix(rnorm(this_data$LX * Dm, sd=0.25), this_data$LX, Dm),
        sigma_reg_x_d=matrix(rnorm(this_data$SRX * Dm, sd=0.25), this_data$SRX, Dm),
        sigma_abs_x_d=matrix(rnorm(this_data$SAX * Dm, sd=0.25), this_data$SAX, Dm),

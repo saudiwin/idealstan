@@ -246,9 +246,7 @@ real partial_sum(array[,] int y_slice,
         log_prob += term;
         if(debug_mode==2) print("Added normal_lpdf(B_int_free[s] | 0, diff_reg_sd) to log_prob: ", term);
         
-        term = genbeta_lpdf(sigma_abs_free[s] | discrim_abs_scale, discrim_abs_shape, discrim_miss_lb, discrim_miss_upb);
-        log_prob += term;
-        if(debug_mode==2) print("Added genbeta_lpdf(sigma_abs_free[s] | discrim_abs_scale, discrim_abs_shape, discrim_miss_lb, discrim_miss_upb) to log_prob: ", term);
+        // sigma_abs_uncorr / z_abs_raw priors applied centrally in irt_standard_map.stan
         
         term = normal_lpdf(A_int_free[s] | 0, diff_abs_sd);
         log_prob += term;
@@ -263,11 +261,8 @@ real partial_sum(array[,] int y_slice,
             log_prob += term;
             if(debug_mode==2) print("Added exponential_lpdf(sigma_reg_full[s] | 1 / discrim_reg_scale) to log_prob: ", term);
         }
-        real term = genbeta_lpdf(sigma_abs_free[s] | discrim_abs_scale, discrim_abs_shape, discrim_miss_lb, discrim_miss_upb);
-        log_prob += term;
-        if(debug_mode==2) print("Added genbeta_lpdf(sigma_abs_free[s] | discrim_abs_scale, discrim_abs_shape, discrim_miss_lb, discrim_miss_upb) to log_prob: ", term);
-        
-        term = normal_lpdf(B_int_free[s] | 0, diff_reg_sd);
+        // sigma_abs_uncorr / z_abs_raw priors applied centrally in irt_standard_map.stan
+        real term = normal_lpdf(B_int_free[s] | 0, diff_reg_sd);
         log_prob += term;
         if(debug_mode==2) print("Added normal_lpdf(B_int_free[s] | 0, diff_reg_sd) to log_prob: ", term);
         

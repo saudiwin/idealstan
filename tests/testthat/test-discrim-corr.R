@@ -81,17 +81,19 @@ test_that("the copula keeps each discrimination's prior as its marginal", {
 test_that("discrim_corr recovers a strong correlation", {
   skip_if_no_cmdstan()
 
-  # MCMC, because pathfinder collapses the posterior of the correlation to a point.
   # The correlation doesn't change if the scale is reflected, since both
   # discriminations of every item change sign together.
   set.seed(4)
   sim <- id_sim_gen(num_person = 100, num_items = 60, inflate = TRUE, discrim_corr = 0.9)
+  pin_hi <- which.max(sim@simul_data$true_reg_discrim)
+  pin_lo <- which.min(sim@simul_data$true_reg_discrim)
+
   fit <- suppressMessages(suppressWarnings(
     id_estimate(sim, model_type = 2, discrim_corr = TRUE, use_method = "mcmc",
                 nchains = 2, ncores = 2, niters = 500, warmup = 500,
                 seed = 4, fixtype = "prefix", const_type = "items",
-                restrict_ind_high = which.max(sim@simul_data$true_reg_discrim),
-                restrict_ind_low = which.min(sim@simul_data$true_reg_discrim))))
+                restrict_ind_high = pin_hi,
+                restrict_ind_low = pin_lo)))
 
   expect_equal(fit@this_data$num_corr, 58)
 
@@ -100,14 +102,63 @@ test_that("discrim_corr recovers a strong correlation", {
   expect_gt(out$`Low Posterior Interval`, 0.3)
   expect_gt(out$`High Posterior Interval`, 0.8)
 
+  # Non-centered copula also lets mode-based approximations (Laplace and
+  # Pathfinder) fit without collapsing into the rho -> +/-1 funnel. Note that
+  # joint-mode approximations attenuate hierarchical correlation hyperparameters
+  # toward 0 relative to exact HMC (missing the marginal volume factor), while
+  # recovering the sign of rho and accurate ideal points.
+  for (method in c("laplace", "pathfinder")) {
+    fit_approx <- suppressMessages(suppressWarnings(
+      id_estimate(sim, model_type = 2, discrim_corr = TRUE, use_method = method,
+                  ncores = 2, seed = 4, fixtype = "prefix", const_type = "items",
+                  restrict_ind_high = pin_hi, restrict_ind_low = pin_lo)))
+    out_approx <- summary(fit_approx, pars = "discrim_corr")
+    expect_equal(out_approx$`Number of Items`, 58)
+    expect_true(is.finite(out_approx$`Posterior Median`))
+    expect_gt(out_approx$`Posterior Median`, 0.25)
+    expect_lt(out_approx$`Posterior Median`, 0.95)
+    s <- summary(fit_approx)
+    ip <- setNames(s$`Posterior Median`, s$Person)[as.character(seq_len(100))]
+    expect_gt(abs(cor(ip, sim@simul_data$true_person)), 0.9)
+  }
+
   # without discrim_corr there is no correlation parameter
   fit0 <- suppressMessages(suppressWarnings(
     id_estimate(sim, model_type = 2, use_method = "pathfinder", seed = 4,
                 fixtype = "prefix", const_type = "items",
-                restrict_ind_high = which.max(sim@simul_data$true_reg_discrim),
-                restrict_ind_low = which.min(sim@simul_data$true_reg_discrim))))
+                restrict_ind_high = pin_hi,
+                restrict_ind_low = pin_lo)))
   expect_equal(fit0@this_data$num_corr, 0)
   expect_error(summary(fit0, pars = "discrim_corr"), "discrim_corr=TRUE")
+})
+
+test_that("discrim_corr works with Laplace across map_over_id and multiple dimensions", {
+  skip_if_no_cmdstan()
+
+  # map_over_id = "items" (S_type = 0)
+  set.seed(11)
+  sim1 <- id_sim_gen(num_person = 30, num_items = 20, inflate = TRUE, discrim_corr = 0.6)
+  fit_items <- suppressMessages(suppressWarnings(
+    id_estimate(sim1, model_type = 2, discrim_corr = TRUE, use_method = "laplace",
+                map_over_id = "items", ncores = 2, seed = 11, fixtype = "prefix",
+                restrict_ind_high = 1, restrict_ind_low = 2)))
+  expect_true(all(is.finite(as.numeric(fit_items@stan_samples$draws("discrim_rho")))))
+  expect_true(all(is.finite(as.numeric(fit_items@stan_samples$draws("sigma_abs_free")))))
+
+  # 2D with both const_type = "persons" and const_type = "items"
+  set.seed(12)
+  sim2 <- id_sim_gen(num_person = 30, num_items = 16, num_dim = 2, inflate = TRUE,
+                     discrim_corr = 0.6)
+  for (ct in c("persons", "items")) {
+    fit2 <- suppressMessages(suppressWarnings(
+      id_estimate(sim2, model_type = 2, num_dim = 2, discrim_corr = TRUE,
+                  use_method = "laplace", const_type = ct, ncores = 2, seed = 12,
+                  fixtype = "prefix", restrict_ind_high = 1, restrict_ind_low = 2,
+                  restrict_ind_dim = 3)))
+    expect_true(all(is.finite(as.numeric(fit2@stan_samples$draws("discrim_rho")))))
+    expect_true(all(is.finite(as.numeric(fit2@stan_samples$draws("sigma_abs_free")))))
+    expect_true(all(is.finite(as.numeric(fit2@stan_samples$draws("sigma_abs_d")))))
+  }
 })
 
 test_that("discrim_corr warns when no items are inflated", {
