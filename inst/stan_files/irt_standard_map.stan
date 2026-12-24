@@ -45,12 +45,17 @@ functions {
     }
   }
 
-  // log density of a bivariate Gaussian copula with correlation rho, evaluated at
-  // the normal scores z1 and z2 of each pair
-  real gaussian_copula_lpdf(vector z1, vector z2, real rho) {
-    real r2 = square(rho);
-    return -0.5 * num_elements(z1) * log1m(r2) -
-      (r2 * (dot_self(z1) + dot_self(z2)) - 2 * rho * dot_product(z1, z2)) / (2 * (1 - r2));
+  // Inverse map: standard normal score z -> GenBeta(alpha, beta) on (lb, lb + lb_offset).
+  // Evaluates from whichever tail is smaller to preserve precision near the bounds,
+  // and clamps tiny tail probabilities to avoid non-finite gradients during L-BFGS steps.
+  real genbeta_from_normal_score(real z, real alpha, real beta, real lb, real lb_offset) {
+    real x;
+    if (z < 0) {
+      x = inv_inc_beta(alpha, beta, fmax(Phi(z), 1e-12));
+    } else {
+      x = 1.0 - inv_inc_beta(beta, alpha, fmax(Phi(-z), 1e-12));
+    }
+    return lb + lb_offset * x;
   }
 
   // Time paths of persons' ideal points on dimensions 2 to D (one column per
@@ -307,6 +312,40 @@ transformed data {
 	  }
 	}
 
+	// Complementary index arrays of items whose missingness discriminations are
+	// not coupled via the Gaussian copula, allowing correlated items to use a
+	// non-centered normal-score parameterization free of the rho -> +/-1 funnel.
+	array[num_bills] int is_corr_item = rep_array(0, num_bills);
+	for(k in 1:num_corr) is_corr_item[corr_items[k]] = 1;
+	int num_uncorr = num_bills - num_corr;
+	array[num_uncorr] int uncorr_items;
+	{
+	  int j = 0;
+	  for(i in 1:num_bills) {
+	    if(is_corr_item[i] == 0) {
+	      j += 1;
+	      uncorr_items[j] = i;
+	    }
+	  }
+	}
+	array[num_bills, Dm] int is_corr_d = rep_array(0, num_bills, Dm);
+	for(k in 1:num_corr_d) is_corr_d[corr_d_item[k], corr_d_dim[k]] = 1;
+	int num_uncorr_d = num_bills * Dm - num_corr_d;
+	array[num_uncorr_d] int uncorr_d_item;
+	array[num_uncorr_d] int uncorr_d_dim;
+	{
+	  int j = 0;
+	  for(i in 1:num_bills) {
+	    for(d in 1:Dm) {
+	      if(is_corr_d[i, d] == 0) {
+	        j += 1;
+	        uncorr_d_item[j] = i;
+	        uncorr_d_dim[j] = d;
+	      }
+	    }
+	  }
+	}
+
 	for (t in 1:T) {
     time_ind[t] = t;
   }
@@ -401,7 +440,8 @@ transformed data {
 }
 
 parameters {
-  vector<lower=abs_lower,upper=abs_upper>[num_bills] sigma_abs_free;
+  vector<lower=abs_lower,upper=abs_upper>[num_uncorr] sigma_abs_uncorr;
+  vector[num_corr] z_abs_raw; // non-centered standard normal scores for copula-coupled missingness discriminations
   vector<lower=-1,upper=1>[num_corr > 0 ? 1 : 0] discrim_rho; // correlation of observed and missingness discriminations (Gaussian copula)
   vector[num_legis] L_full; // first T=1 params to constrain
   vector<lower=0>[gp_N] m_sd_free; // marginal standard deviation of GP
@@ -440,7 +480,8 @@ parameters {
   // dimensions 2 to D (all zero-length when D = 1)
   matrix[num_legis, Dm] L_full_d; // ideal points
   vector<lower=reg_lower,upper=reg_upper>[num_reg_d] sigma_reg_d_free; // free discriminations
-  matrix<lower=abs_lower,upper=abs_upper>[num_bills, Dm] sigma_abs_d; // missingness discriminations
+  vector<lower=abs_lower,upper=abs_upper>[num_uncorr_d] sigma_abs_d_uncorr; // uncoupled missingness discriminations (dims 2 to D)
+  vector[num_corr_d] z_abs_d_raw; // non-centered standard normal scores for copula-coupled dims 2 to D
   matrix[LX, Dm] legis_x_d; // person covariates
   matrix[SRX, Dm] sigma_reg_x_d; // item covariates of discriminations
   matrix[SAX, Dm] sigma_abs_x_d; // item covariates of missingness discriminations
@@ -461,13 +502,16 @@ transformed parameters {
   //vector[S_type==0 ? gp_N : 0] time_var_gp_full;
   vector[S_type==0 ? gp_N : 0] m_sd_full;
   //vector[S_type==0 ? gp_N : 0] gp_sd_full;
+  vector[num_bills] sigma_abs_free;
   matrix[num_bills, Dm] sigma_reg_d; // discriminations on dimensions 2 to D (0 where fixed for identification)
+  matrix[num_bills, Dm] sigma_abs_d; // missingness discriminations on dimensions 2 to D
   array[T] matrix[T>1 ? num_legis : 0, Dm] L_tp1_d; // time-varying ideal points on dimensions 2 to D
 
   if(Dm > 0) {
 
     sigma_reg_d = rep_matrix(0, num_bills, Dm);
     for(k in 1:num_reg_d) sigma_reg_d[reg_d_item[k], reg_d_dim[k]] = sigma_reg_d_free[k];
+    for(k in 1:num_uncorr_d) sigma_abs_d[uncorr_d_item[k], uncorr_d_dim[k]] = sigma_abs_d_uncorr[k];
 
     if(T > 1) {
       matrix[num_legis, Dm] time_sd_d = rep_matrix(0, num_legis, Dm);
@@ -480,6 +524,34 @@ transformed parameters {
                                 a_raw_d, B, ignore, ignore_mat, num_legis, Dm);
     }
 
+  }
+
+  // Assemble missingness discriminations (non-centered Gaussian copula when num_corr > 0)
+  for(k in 1:num_uncorr) sigma_abs_free[uncorr_items[k]] = sigma_abs_uncorr[k];
+  if(num_corr > 0) {
+    real rho_val = discrim_rho[1];
+    real s_rho = sqrt(fmax((1.0 - rho_val) * (1.0 + rho_val), 1e-15));
+    for(k in 1:num_corr) {
+      int j = corr_items[k];
+      real z_reg = (pos_discrim == 1)
+        ? exponential_normal_score(sigma_reg_free[j], 1 / discrim_reg_scale)
+        : genbeta_normal_score(sigma_reg_free[j], discrim_reg_scale, discrim_reg_shape,
+                               discrim_reg_lb, discrim_reg_upb);
+      real z_abs = rho_val * z_reg + s_rho * z_abs_raw[k];
+      sigma_abs_free[j] = genbeta_from_normal_score(z_abs, discrim_abs_scale, discrim_abs_shape,
+                                                    discrim_miss_lb, discrim_miss_upb);
+    }
+    for(k in 1:num_corr_d) {
+      int j = corr_d_item[k];
+      int d = corr_d_dim[k];
+      real z_reg = (pos_discrim == 1)
+        ? exponential_normal_score(sigma_reg_d[j, d], 1 / discrim_reg_scale)
+        : genbeta_normal_score(sigma_reg_d[j, d], discrim_reg_scale, discrim_reg_shape,
+                               discrim_reg_lb, discrim_reg_upb);
+      real z_abs = rho_val * z_reg + s_rho * z_abs_d_raw[k];
+      sigma_abs_d[j, d] = genbeta_from_normal_score(z_abs, discrim_abs_scale, discrim_abs_shape,
+                                                    discrim_miss_lb, discrim_miss_upb);
+    }
   }
 
   if(T>1 && S_type==0 && time_proc!=4) {
@@ -685,8 +757,7 @@ if(S_type==1 && const_type==1) {
   } else {
     sigma_reg_free ~ exponential(1/discrim_reg_scale);
   }
-  if(debug_mode==2) print("Adding genbeta_vec_lpdf(sigma_abs_free|discrim_abs_scale,discrim_abs_shape,discrim_miss_lb,discrim_miss_upb) to target(): ",genbeta_vec_lpdf(sigma_abs_free|discrim_abs_scale,discrim_abs_shape,discrim_miss_lb,discrim_miss_upb));
-  target += genbeta_vec_lpdf(sigma_abs_free|discrim_abs_scale,discrim_abs_shape,discrim_miss_lb,discrim_miss_upb);
+  // sigma_abs_uncorr / z_abs_raw priors applied below for all S_type and const_type
   B_int_free ~ normal(0,diff_reg_sd);
   A_int_free ~ normal(0,diff_abs_sd);
   
@@ -694,8 +765,7 @@ if(S_type==1 && const_type==1) {
   // map persons, ID items
   B_int_free ~ normal(0,diff_reg_sd);
   A_int_free ~ normal(0,diff_abs_sd);
-  if(debug_mode==2) print("Adding genbeta_vec_lpdf(sigma_abs_free|discrim_abs_scale,discrim_abs_shape,discrim_miss_lb,discrim_miss_upb) to target(): ",genbeta_vec_lpdf(sigma_abs_free|discrim_abs_scale,discrim_abs_shape,discrim_miss_lb,discrim_miss_upb));
-  target += genbeta_vec_lpdf(sigma_abs_free|discrim_abs_scale,discrim_abs_shape,discrim_miss_lb,discrim_miss_upb);
+  // sigma_abs_uncorr / z_abs_raw priors applied below for all S_type and const_type
 
   if(pos_discrim==1) {
     sigma_reg_free ~ exponential(1/discrim_reg_scale);
@@ -783,36 +853,21 @@ if(S_type==1 && const_type==1) {
   }
   
 }
-  // Gaussian copula correlating the observed and missingness discriminations of
-  // inflated items. The priors above are each discrimination's marginal
-  // distribution, so this term only adds their dependence.
+  // Marginal priors for uncoupled missingness discriminations (both S_type == 0 and 1).
+  if(num_uncorr > 0) {
+    if(debug_mode==2) print("Adding genbeta_vec_lpdf(sigma_abs_uncorr|discrim_abs_scale,discrim_abs_shape,discrim_miss_lb,discrim_miss_upb) to target(): ",genbeta_vec_lpdf(sigma_abs_uncorr|discrim_abs_scale,discrim_abs_shape,discrim_miss_lb,discrim_miss_upb));
+    target += genbeta_vec_lpdf(sigma_abs_uncorr | discrim_abs_scale, discrim_abs_shape,
+                               discrim_miss_lb, discrim_miss_upb);
+  }
+
+  // Non-centered Gaussian copula correlating the observed and missingness
+  // discriminations of inflated items: z_abs_raw ~ N(0, 1) independently of
+  // sigma_reg_free and discrim_rho, preserving the exact marginal generalized
+  // beta prior while eliminating the centered rho -> +/-1 density funnel.
   if(num_corr > 0) {
-    vector[num_corr + num_corr_d] z_reg;
-    vector[num_corr + num_corr_d] z_abs;
-
-    for(k in 1:(num_corr + num_corr_d)) {
-      // dimension 1 first, then the free pairs on dimensions 2 to D
-      real reg;
-      real abs_k;
-      if(k <= num_corr) {
-        reg = sigma_reg_free[corr_items[k]];
-        abs_k = sigma_abs_free[corr_items[k]];
-      } else {
-        reg = sigma_reg_d[corr_d_item[k - num_corr], corr_d_dim[k - num_corr]];
-        abs_k = sigma_abs_d[corr_d_item[k - num_corr], corr_d_dim[k - num_corr]];
-      }
-      if(pos_discrim == 1) {
-        z_reg[k] = exponential_normal_score(reg, 1 / discrim_reg_scale);
-      } else {
-        z_reg[k] = genbeta_normal_score(reg, discrim_reg_scale, discrim_reg_shape,
-                                        discrim_reg_lb, discrim_reg_upb);
-      }
-      z_abs[k] = genbeta_normal_score(abs_k, discrim_abs_scale, discrim_abs_shape,
-                                      discrim_miss_lb, discrim_miss_upb);
-    }
-
+    target += std_normal_lpdf(z_abs_raw);
+    if(num_corr_d > 0) target += std_normal_lpdf(z_abs_d_raw);
     target += beta_lpdf((discrim_rho[1] + 1) / 2 | discrim_corr_eta, discrim_corr_eta);
-    target += gaussian_copula_lpdf(z_reg | z_abs, discrim_rho[1]);
   }
 
   // priors for dimensions 2 to D
@@ -823,8 +878,10 @@ if(S_type==1 && const_type==1) {
     to_vector(sigma_abs_x_d) ~ normal(0,5);
 
     // discriminations
-    target += genbeta_vec_lpdf(to_vector(sigma_abs_d) | discrim_abs_scale, discrim_abs_shape,
-                               discrim_miss_lb, discrim_miss_upb);
+    if(num_uncorr_d > 0) {
+      target += genbeta_vec_lpdf(sigma_abs_d_uncorr | discrim_abs_scale, discrim_abs_shape,
+                                 discrim_miss_lb, discrim_miss_upb);
+    }
     if(pos_discrim == 1) {
       sigma_reg_d_free ~ exponential(1/discrim_reg_scale);
     } else {
