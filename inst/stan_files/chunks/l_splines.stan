@@ -1,50 +1,13 @@
 // chunk to add splines to time series
-// given degree of spline
+// given degree of spline.
+// Center each person's spline curve around zero and anchor at L_full[s] so
+// L_full[s] is person s's exact time-mean ideal point.
 
-if(ignore==1) {
-  
-  // whether to ignore beginning/end of time series
-      
-      for(s in 1:num_legis) {
-        
-        int start = 1;
-        int end = T+1;
-    
-        start = ignore_mat[s,1];
-        end = ignore_mat[s,2];
-        
-            if(end>T) {
-              end = T;
-            }
-            
-            if(start < 1) {
-              
-              start = 1;
-              
-            }
-            
-            if(start==T) {
-              
-              start = T  - 1;
-              
-            }
-            
-            
-        L_tp1[,s] = to_array_1d(to_vector(a_raw[s]*B[end:start,]));
-      
-      }
-      
-    } else {
-      
-      for(s in 1:num_legis) {
-            
-        L_tp1[,s] = to_array_1d(to_vector(a_raw[s]*B));
-      
-      }
+for(s in 1:num_legis) {
+  vector[T] sp = to_vector(a_raw[s] * B);
+  L_tp1[, s] = to_array_1d(L_full[s] + (sp - mean(sp)));
+}
 
-
-  }
-  
 }
 
 
