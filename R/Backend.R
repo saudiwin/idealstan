@@ -16,9 +16,25 @@
   if(inherits(model, "StanModel")) "stanr" else "cmdstanr"
 }
 
+#' Close processx supervisor FIFO connections during R CMD check examples
+#'
+#' cmdstanr >= 1.0.0 runs CmdStan via processx with supervise = TRUE on Unix,
+#' which leaves two persistent FIFO connections (supervisor_stdin /
+#' supervisor_stdout) open for the rest of the R session. R CMD check's
+#' cleanEx() errors with "connections left open" when
+#' `_R_CHECK_CONNECTIONS_LEFT_OPEN_` is enabled.
+#' @noRd
+.cleanup_cmdstanr_supervisor <- function() {
+  if (isTRUE(as.logical(Sys.getenv("_R_CHECK_CONNECTIONS_LEFT_OPEN_", "FALSE"))) &&
+      requireNamespace("processx", quietly = TRUE)) {
+    try(processx::supervisor_kill(), silent = TRUE)
+  }
+}
+
 #' Whether cmdstanr and a CmdStan installation are available
 #' @noRd
 .cmdstan_ready <- function() {
+  on.exit(.cleanup_cmdstanr_supervisor(), add = TRUE)
   is_installed("cmdstanr") &&
     !is.null(suppressWarnings(suppressMessages(cmdstanr::cmdstan_version(error_on_NA = FALSE))))
 }
@@ -143,6 +159,7 @@ id_backend_available <- function(backend=NULL) {
                       force_recompile=force)
 
   } else {
+    on.exit(.cleanup_cmdstanr_supervisor(), add = TRUE)
 
     cpp_options <- list()
     if(!is.null(threads)) cpp_options$stan_threads <- threads
@@ -218,7 +235,12 @@ id_backend_available <- function(backend=NULL) {
     model$pathfinder(data=.stanr_data(model, data), init=.stanr_init(model, init),
                      num_threads=num_threads, ...)
   } else {
-    model$pathfinder(data=data, init=init, num_threads=num_threads, ...)
+    on.exit(.cleanup_cmdstanr_supervisor(), add = TRUE)
+    if (utils::packageVersion("cmdstanr") >= "1.0.0") {
+      model$pathfinder(data=data, init=init, threads=num_threads, ...)
+    } else {
+      model$pathfinder(data=data, init=init, num_threads=num_threads, ...)
+    }
   }
 
 }
@@ -231,6 +253,7 @@ id_backend_available <- function(backend=NULL) {
     model$laplace(data=.stanr_data(model, data), init=.stanr_init(model, init),
                   num_threads=num_threads, ...)
   } else {
+    on.exit(.cleanup_cmdstanr_supervisor(), add = TRUE)
     model$laplace(data=data, init=init, threads=num_threads, ...)
   }
 
@@ -256,6 +279,7 @@ id_backend_available <- function(backend=NULL) {
                  num_threads=max(ncores, chains), ...)
 
   } else {
+    on.exit(.cleanup_cmdstanr_supervisor(), add = TRUE)
 
     model$sample(data=data, chains=chains, parallel_chains=chains,
                  threads_per_chain=max(1, floor(ncores/chains)),
