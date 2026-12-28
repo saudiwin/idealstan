@@ -40,6 +40,7 @@ Suggests:
     rmarkdown,
     loo,
     jsonlite,
+    processx,
     parallelly,
     lubridate,
     rstan,
