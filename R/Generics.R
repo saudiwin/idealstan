@@ -236,17 +236,26 @@ setMethod('sample_model',signature(object='idealdata'),
 
                 draws_init <- process_init_pathfinder(init_vals,num_procs=nchains)
 
-                # check for very high/low for discrimination parameters
-                # that might lead to overflow/underflow/log(0) errors
-                # on init
+                # check for very high/low discrimination or copula parameters
+                # that might lead to overflow/underflow/log(0) errors on init
+
+                reg_lo <- if (isTRUE(this_data$pos_discrim == 1)) 1e-4 else this_data$discrim_reg_lb + 0.001 * this_data$discrim_reg_upb
+                reg_hi <- if (isTRUE(this_data$pos_discrim == 1)) Inf else this_data$discrim_reg_lb + 0.999 * this_data$discrim_reg_upb
+                abs_lo <- this_data$discrim_miss_lb + 0.001 * this_data$discrim_miss_upb
+                abs_hi <- this_data$discrim_miss_lb + 0.999 * this_data$discrim_miss_upb
 
                 draws_init <- lapply(draws_init, function(td) {
 
-                  for(par in intersect(c("sigma_reg_free","sigma_abs_free"), names(td))) {
+                  for(par in intersect(c("sigma_reg_free","sigma_reg_d_free"), names(td))) {
+                    td[[par]][] <- pmin(pmax(td[[par]], reg_lo), reg_hi)
+                  }
 
-                    td[[par]][td[[par]] > 0.9999] <- td[[par]][td[[par]] > 0.9999] - 0.001
-                    td[[par]][td[[par]] < -0.9999] <- td[[par]][td[[par]] < -0.9999] + 0.001
+                  for(par in intersect(c("sigma_abs_uncorr","sigma_abs_d_uncorr"), names(td))) {
+                    td[[par]][] <- pmin(pmax(td[[par]], abs_lo), abs_hi)
+                  }
 
+                  if ("discrim_rho" %in% names(td)) {
+                    td[["discrim_rho"]][] <- pmin(pmax(td[["discrim_rho"]], -0.99), 0.99)
                   }
 
                   return(td)
