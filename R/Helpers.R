@@ -1675,6 +1675,10 @@ process_init_pathfinder <- function(init, num_procs, model_variables = NULL,
      
      out_list$L_full[restrict_ind_high] <- this_data$fix_high
      out_list$L_full[restrict_ind_low] <- this_data$fix_low
+     if (T > 1 && (time_proc == 2 || time_proc == 3)) {
+       out_list$L_tp1_var[1, restrict_ind_high] <- this_data$fix_high
+       out_list$L_tp1_var[1, restrict_ind_low] <- this_data$fix_low
+     }
      
    } else if(const_type==2) {
      
@@ -4055,26 +4059,20 @@ return(as.vector(idx))
       
       L_full <- as_draws_array(obj@stan_samples$draws("L_full"))[,use_chain,] %>% as_draws_matrix()
       
-      time_var_free <- as_draws_array(obj@stan_samples$draws("time_var_free"))[,use_chain,] %>% as_draws_matrix()
-      
       stan_data <- obj@this_data
       
-      a_raw <- as_draws_array(obj@stan_samples$draws("a_raw"))[,use_chain,] %>% tidybayes::spread_draws(a_raw[ll,basis])
+      a_raw_mat <- as_draws_array(obj@stan_samples$draws("a_raw"))[,use_chain,] %>% as_draws_matrix()
       B <- stan_data$B
-      time_ind <- stan_data$time_ind
+      K <- nrow(B)
       
-      #loop over persons
+      #loop over persons (matches l_splines_map.stan: L_full[s] + (sp - mean(sp)))
       
       over_persons <- lapply(unique(stan_data$ll), function(l) {
         
-        this_a <- filter(a_raw, ll==l) %>% 
-          ungroup %>% select(basis,a_raw,.draw,.iteration,.chain) %>% 
-          spread(key="basis",value="a_raw") %>% 
-          select(-.chain, -.iteration, -.draw) %>% as.matrix
-        
-        out_mat <- this_a %*% B
-        
-        out_mat
+        a_cols <- paste0("a_raw[", l, ",", seq_len(K), "]")
+        this_a <- a_raw_mat[, a_cols, drop = FALSE]
+        sp <- this_a %*% B
+        sweep(sp, 1L, rowMeans(sp), "-") + as.numeric(L_full[, paste0("L_full[", l, "]")])
         
       })
       

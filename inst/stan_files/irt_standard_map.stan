@@ -60,7 +60,7 @@ functions {
   // or a Gaussian process (4); splines (5) from the basis coefficients.
   array[] matrix extra_dim_paths(int T, int time_proc, int center_cutoff,
                                  array[] matrix raw, matrix ar1, matrix time_sd_d,
-                                 array[,] row_vector a_raw_d, matrix B,
+                                 matrix L_full_d, array[,] row_vector a_raw_d, matrix B,
                                  int ignore, array[,] int ignore_mat,
                                  int N, int Dm) {
     array[T] matrix[N, Dm] path;
@@ -68,7 +68,8 @@ functions {
     if (time_proc == 5) {
       for (n in 1:N) {
         for (d in 1:Dm) {
-          row_vector[T] x = a_raw_d[n, d] * B;
+          row_vector[T] sp = a_raw_d[n, d] * B;
+          row_vector[T] x = L_full_d[n, d] + (sp - mean(sp));
           for (t in 1:T) path[t][n, d] = x[t];
         }
       }
@@ -477,7 +478,7 @@ transformed parameters {
         }
       }
       L_tp1_d = extra_dim_paths(T, time_proc, center_cutoff, L_tp1_var_d, L_AR1_d, time_sd_d,
-                                a_raw_d, B, ignore, ignore_mat, num_legis, Dm);
+                                L_full_d, a_raw_d, B, ignore, ignore_mat, num_legis, Dm);
     }
 
   }
@@ -564,10 +565,6 @@ for(n in 1:num_legis) {
   
   
   if(T>1 && time_proc!=4 && S_type==0) {
-    
-    if(time_proc==3 || (time_proc==2 && const_type==2)) {
-      L_tp1_var[1] ~ normal(0,5);
-    }
     
     if(T<center_cutoff) {
     
@@ -723,7 +720,7 @@ if(S_type==1 && const_type==1) {
   // (positive discriminations don't fix the rotation, so with D > 1 persons are still pinned)
   if(pos_discrim==0 || D > 1) {
 
-    if(time_proc==2) {
+    if(time_proc==2 || time_proc==3) {
 
       target += id_params(to_vector(L_tp1_var[1,1:num_legis]),
                         restrict_high,
@@ -755,7 +752,7 @@ if(S_type==1 && const_type==1) {
     // the persons identifying dimensions 2 to D are pinned at 0 on dimension 1,
     // replacing the standard prior id_params gave them
     for(k in 1:Dm) {
-      real v = time_proc==2 ? L_tp1_var[1, restrict_dim[k]] : L_full[restrict_dim[k]];
+      real v = (time_proc==2 || time_proc==3) ? L_tp1_var[1, restrict_dim[k]] : L_full[restrict_dim[k]];
       target += normal_lpdf(v | 0, restrict_sd_high[1]) - normal_lpdf(v | 0, legis_sd);
     }
 

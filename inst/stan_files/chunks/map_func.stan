@@ -191,7 +191,7 @@ real partial_sum(array[,] int y_slice,
                     log_prob += normal_lpdf(L_full[s] | 0, restrict_sd_high[1]);
                 }
             } else {
-                if(time_proc == 2) {
+                if(time_proc == 2 || time_proc == 3) {
                     real term = normal_lpdf(L_tp1_var[1, s] | 0, legis_sd);
                     log_prob += term;
                     if(debug_mode==2) print("Added normal_lpdf(L_tp1_var[1, s] | 0, legis_sd) to log_prob: ", term);
@@ -201,6 +201,11 @@ real partial_sum(array[,] int y_slice,
                 if(debug_mode==2) print("Added normal_lpdf(L_full[s] | 0, legis_sd) to log_prob: ", term);
             }
         } else {
+            if(time_proc == 2 || time_proc == 3) {
+                real term = normal_lpdf(L_tp1_var[1, s] | 0, legis_sd);
+                log_prob += term;
+                if(debug_mode==2) print("Added normal_lpdf(L_tp1_var[1, s] | 0, legis_sd) to log_prob: ", term);
+            }
             real term = normal_lpdf(L_full[s] | 0, legis_sd);
             log_prob += term;
             if(debug_mode==2) print("Added normal_lpdf(L_full[s] | 0, legis_sd) to log_prob: ", term);
