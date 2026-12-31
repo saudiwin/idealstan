@@ -17,29 +17,24 @@ real id_params2(vector p, array[] int high, array[] int low,
                   int debug_mode) {
     
     int N = num_elements(p);
-    int num_high = num_elements(high);
-    int num_low = num_elements(low);
-    int count_high = 1;
-    int count_low = 1;
     real prob_dens = 0; // hold the calculated probability density
     
     for(n in 1:N) {
       
-      if(r_in(n,high)) {
+      int idx_h = r_in(n,high);
+      int idx_l = r_in(n,low);
+      
+      if(idx_h > 0) {
         
-        if(debug_mode==1) print("Adding genbeta_lpdf(p[n]|restrict_N_high,sd_fix_high,lb,upb) to target(): ",genbeta_lpdf(p[n]|restrict_N_high[count_high],sd_fix_high[count_high],lb,upb));
+        if(debug_mode==1) print("Adding genbeta_lpdf(p[n]|restrict_N_high,sd_fix_high,lb,upb) to target(): ",genbeta_lpdf(p[n]|restrict_N_high[idx_h],sd_fix_high[idx_h],lb,upb));
          
-        prob_dens += genbeta_lpdf(p[n]|restrict_N_high[count_high],sd_fix_high[count_high],lb,upb);
+        prob_dens += genbeta_lpdf(p[n]|restrict_N_high[idx_h],sd_fix_high[idx_h],lb,upb);
         
-        count_high = count_high + 1;
+      } else if(idx_l > 0) {
         
-      } else if(r_in(n,low)) {
+        if(debug_mode==1) print("Adding genbeta_lpdf(p[n]|sd_fix_low,restrict_N_low,lb,upb); to target(): ",genbeta_lpdf(p[n]|sd_fix_low[idx_l],restrict_N_low[idx_l],lb,upb));
         
-        if(debug_mode==1) print("Adding genbeta_lpdf(p[n]|sd_fix_low,restrict_N_low,lb,upb); to target(): ",genbeta_lpdf(p[n]|sd_fix_low[count_low],restrict_N_low[count_low],lb,upb));
-        
-        prob_dens += genbeta_lpdf(p[n]|sd_fix_low[count_low],restrict_N_low[count_low],lb,upb);
-        
-        count_low = count_low + 1;
+        prob_dens += genbeta_lpdf(p[n]|sd_fix_low[idx_l],restrict_N_low[idx_l],lb,upb);
         
       } else {
         

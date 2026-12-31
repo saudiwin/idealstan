@@ -51,6 +51,7 @@ id_estimate(
   time_var = 10,
   spline_knots = NULL,
   spline_degree = 2,
+  spline_sd = NULL,
   ar1_up = 1,
   ar1_down = -1,
   boundary_prior = NULL,
@@ -291,6 +292,12 @@ quadratic polynomial. A value of 1 will result in independent knots (essentially
 pooled across time points T). A higher value will result in wigglier time series.
 There is no "correct" value but lower values are likely more stable and easier to
 identify.}
+
+\item{spline_sd}{Optional prior standard deviation for the B-spline basis
+coefficients (\code{a_raw}) when \code{vary_ideal_pts = 'splines'}. Default is \code{NULL},
+which uses \code{person_sd} (backward-compatible default). Setting a smaller
+\code{spline_sd} than \code{person_sd} separates within-person spline amplitude from
+across-person baseline ideology spread (\code{L_full}).}
 
 \item{ar1_up}{The upper bound of the AR(1) parameter, default is +1.}
 

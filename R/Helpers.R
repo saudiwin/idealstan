@@ -33,12 +33,23 @@
   if(!exists("num_dim", inherits=FALSE)) num_dim <- 1
   if(!exists("restrict_ind_dim", inherits=FALSE)) restrict_ind_dim <- NULL
   if(!exists("gp_kernel", inherits=FALSE)) gp_kernel <- "exp_quad"
+  if(!exists("spline_sd", inherits=FALSE)) spline_sd <- NULL
 
   if (!is.character(gp_kernel) || length(gp_kernel) != 1L ||
       !(gp_kernel %in% c("exp_quad", "matern52"))) {
     stop("gp_kernel must be either 'exp_quad' or 'matern52'.", call. = FALSE)
   }
   gp_kernel_int <- if (gp_kernel == "matern52") 2L else 1L
+
+  if (!is.null(spline_sd)) {
+    if (!is.numeric(spline_sd) || length(spline_sd) != 1L ||
+        !is.finite(spline_sd) || spline_sd <= 0) {
+      stop("spline_sd must be NULL or a single positive finite number.", call. = FALSE)
+    }
+    spline_sd_val <- as.numeric(spline_sd)
+  } else {
+    spline_sd_val <- as.numeric(person_sd)
+  }
 
   # check on restriction length
   
@@ -522,6 +533,7 @@
   diff_reg_sd=diff_reg_sd,
   diff_abs_sd=diff_miss_sd,
   legis_sd=person_sd,
+  spline_sd=spline_sd_val,
   restrict_sd_high=discrim_reg_scale,
   restrict_sd_low=discrim_reg_shape,
   restrict_N_high=discrim_reg_scale,
@@ -803,6 +815,7 @@
                     diff_reg_sd=diff_reg_sd,
                     diff_abs_sd=diff_miss_sd,
                     legis_sd=person_sd,
+                    spline_sd=spline_sd_val,
                     restrict_sd_high=restrict_sd_high,
                     restrict_sd_low=restrict_sd_low,
                     restrict_N_high=restrict_N_high,
@@ -1686,7 +1699,7 @@ process_init_pathfinder <- function(init, num_procs, model_variables = NULL,
       steps_votes_grm10 = if (n_cats_grm[8]>1) t(apply(array(rnorm((n_cats_grm[8] - 1) * num_bills,sd=0.25), dim = c(num_bills, n_cats_grm[8] - 1)), 1, sort)) else array(dim = c(num_bills, n_cats_grm[8] - 1)),
       extra_sd = runif(num_var, 0.5, 1),
       time_var_gp_free = runif(gp_N, 0.25, .75),
-      time_var_free = if (T > 1 && time_proc != 4) runif(num_legis, 0.5, 1) else numeric(0),
+      time_var_free = if (T > 1 && (time_proc == 2 || time_proc == 3)) runif(num_legis, 0.5, 1) else numeric(0),
       a_raw = if (num_basis > 1) array(rep(0L, num_legis * num_basis), dim = c(num_legis, num_basis)) else array(numeric(0), dim = c(num_legis, 0L)),
       ordbeta_cut = if(num_ordbeta>0) matrix(rep(c(-1,1),times=num_ordbeta),ncol=2,nrow=num_ordbeta,byrow=TRUE) else array(numeric(0),dim=c(1,0)),
       phi = if(num_ordbeta>0) rep(0.25, num_ordbeta) else numeric(0)

@@ -45,6 +45,7 @@ real partial_sum(array[,] int y_slice,
                  real discrim_abs_scale,
                  real discrim_abs_shape,
                  real legis_sd,
+                 real spline_sd,
                  real diff_abs_sd,
                  real diff_reg_sd,
                  vector ar_prior,
@@ -133,7 +134,6 @@ real partial_sum(array[,] int y_slice,
     matrix[y_slice[r,3] - y_slice[r,2] + 1, D - 1] legis_calc_d;
     matrix[y_slice[r,3] - y_slice[r,2] + 1, D - 1] sigma_reg_calc_d;
     matrix[y_slice[r,3] - y_slice[r,2] + 1, D - 1] sigma_abs_calc_d;
-    row_vector[num_basis] a;
     
     s = y_slice[r,1];
     start2 = y_slice[r,2];
@@ -223,19 +223,15 @@ real partial_sum(array[,] int y_slice,
     } else if(S_type == 0 && const_type == 2) {
         if(pos_discrim == 0) {
           
-          int num_high = num_elements(restrict_high);
-          int num_low = num_elements(restrict_low);
-          int count_high = 1;
-          int count_low = 1;
+          int idx_h = r_in(s, restrict_high);
+          int idx_l = r_in(s, restrict_low);
           
-            if(r_in(s, restrict_high)) {
-                real term = genbeta_lpdf(sigma_reg_full[s] | restrict_N_high[count_high], restrict_sd_high[count_high], discrim_reg_lb, discrim_reg_upb);
-                count_high = count_high + 1;
+            if(idx_h > 0) {
+                real term = genbeta_lpdf(sigma_reg_full[s] | restrict_N_high[idx_h], restrict_sd_high[idx_h], discrim_reg_lb, discrim_reg_upb);
                 log_prob += term;
                 if(debug_mode==2) print("Added genbeta_lpdf(sigma_reg_full[s] | restrict_N_high, restrict_sd_high, discrim_reg_lb, discrim_reg_upb) to log_prob: ", term);
-            } else if(r_in(s, restrict_low)) {
-                real term = genbeta_lpdf(sigma_reg_full[s] | restrict_sd_low[count_low], restrict_N_low[count_low], discrim_reg_lb, discrim_reg_upb);
-                count_low = count_low + 1;
+            } else if(idx_l > 0) {
+                real term = genbeta_lpdf(sigma_reg_full[s] | restrict_sd_low[idx_l], restrict_N_low[idx_l], discrim_reg_lb, discrim_reg_upb);
                 log_prob += term;
                 if(debug_mode==2) print("Added genbeta_lpdf(sigma_reg_full[s] | restrict_sd_low, restrict_N_low, discrim_reg_lb, discrim_reg_upb) to log_prob: ", term);
             } else {
@@ -305,7 +301,7 @@ real partial_sum(array[,] int y_slice,
             if(debug_mode==2) print("Added std_normal_lpdf(to_vector(L_tp1_var[2:T, s])) to log_prob: ", term);
         }
 
-        if(time_proc != 4) {
+        if(time_proc == 2 || time_proc == 3) {
             if(inv_gamma_beta > 0) {
                 real term = inv_gamma_lpdf(time_var_free[s] | 2, inv_gamma_beta);
                 log_prob += term;
@@ -318,12 +314,9 @@ real partial_sum(array[,] int y_slice,
         }
         
         if(time_proc == 5) {
-            real term = normal_lpdf(a_raw[s] | 0, legis_sd);
+            real term = normal_lpdf(a_raw[s] | 0, spline_sd);
             log_prob += term;
-            if(debug_mode==2) print("Added normal_lpdf(a_raw[s] | 0, legis_sd) to log_prob: ", term);
-            {
-                a = a_raw[s] * time_var_free[s];
-            }
+            if(debug_mode==2) print("Added normal_lpdf(a_raw[s] | 0, spline_sd) to log_prob: ", term);
         }
 
         if(time_proc == 3) {
