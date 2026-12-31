@@ -103,6 +103,14 @@ functions {
     return path;
   }
 
+  // GP covariance kernel matrix: 1 = squared exponential, 2 = Matern 5/2
+  matrix gp_cov_matrix(array[] real x, real alpha, real rho, int gp_kernel) {
+    if (gp_kernel == 2) {
+      return gp_matern52_cov(x, alpha, rho);
+    }
+    return gp_exp_quad_cov(x, alpha, rho);
+  }
+
 int r_in(int pos,array[] int pos_var) {
   
   for (p in 1:(size(pos_var))) {
@@ -212,6 +220,7 @@ data {
   real gp_alpha; // prior for the GP alpha parameter
   real gp_rho; // prior for the GP rho parameter
   real gp_nugget; // residual variation in GP
+  int<lower=1,upper=2> gp_kernel; // GP covariance kernel (1 = exp_quad, 2 = matern52)
 }
 
 transformed data {
@@ -624,7 +633,7 @@ for(n in 1:num_legis) {
   
   //create covariance matrices given current values of hiearchical parameters
   
-  cov[n] =   gp_exp_quad_cov(time_ind, m_sd_free[n], time_var_free[n])
+  cov[n] = gp_cov_matrix(time_ind, m_sd_free[n], time_var_gp_free[n], gp_kernel)
       + diag_matrix(rep_vector(gp_nugget,T));
   L_cov[n] = cholesky_decompose(cov[n]);
 
@@ -978,7 +987,7 @@ if(S_type==1 && const_type==1) {
         for(n in 1:num_legis) {
           for(d in 1:Dm) {
             vector[T] x;
-            matrix[T, T] L_cov = cholesky_decompose(gp_exp_quad_cov(time_ind, m_sd_free_d[n, d], time_var_gp_free_d[n, d]) +
+            matrix[T, T] L_cov = cholesky_decompose(gp_cov_matrix(time_ind, m_sd_free_d[n, d], time_var_gp_free_d[n, d], gp_kernel) +
                                                     diag_matrix(rep_vector(gp_nugget, T)));
             for(t in 1:T) x[t] = L_tp1_var_d[t][n, d];
             x ~ multi_normal_cholesky(rep_vector(L_full_d[n, d], T), L_cov);
@@ -1102,6 +1111,7 @@ if(S_type==1 && const_type==1) {
         ordbeta_cut,
         gp_rho,
         gp_alpha,
+        gp_kernel,
         ar1_down,
         ar1_up,
         D,

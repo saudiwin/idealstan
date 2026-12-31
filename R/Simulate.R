@@ -114,12 +114,13 @@
 #' @param binom_trials If `model_type` is `'binomial'`, the number of trials for each
 #' outcome: either a single number or a vector with one value per person-item observation.
 #' The simulated data has these in the column `outcome_trials`.
-#' @param gp_rho The rho parameter to the squared exponential kernel function
-#' for the GP model
-#' @param gp_alpha The alpha parameter to the squared exponential kernel function
-#' for the GP model
-#' @param gp_nugget The nugget of the squared-exponential kernel (equals additional
+#' @param gp_rho The rho (length-scale) parameter for the GP kernel function
+#' @param gp_alpha The alpha (marginal SD) parameter for the GP kernel function
+#' @param gp_nugget The nugget of the GP covariance kernel (equals additional
 #' variance of the GP-distributed ideal points)
+#' @param gp_kernel The covariance kernel used when `time_process = 'GP'`:
+#' either `'exp_quad'` (default squared-exponential / RBF kernel) or
+#' `'matern52'` (Matern 5/2 kernel).
 #' @return The results is a `idealdata` object that can be used in the 
 #' [id_estimate] function to run a model. It can also be used in the simulation
 #' plotting functions.
@@ -171,7 +172,8 @@ id_sim_gen <- function(num_person=20,num_items=50,
                        binom_trials=10,
                        gp_rho=0.5,
                        gp_alpha=0.5,
-                       gp_nugget=.1) {
+                       gp_nugget=.1,
+                       gp_kernel="exp_quad") {
   
   # values that may not get set in particular functions
   
@@ -181,6 +183,11 @@ id_sim_gen <- function(num_person=20,num_items=50,
   spline_int <- NULL
   
   if(! (time_process %in% c("GP","AR","splines","random"))) stop("time_process should be one of 'GP', 'AR', 'splines', or 'random'.")
+  if (!is.character(gp_kernel) || length(gp_kernel) != 1L ||
+      !(gp_kernel %in% c("exp_quad", "matern52"))) {
+    stop("gp_kernel must be either 'exp_quad' or 'matern52'.", call. = FALSE)
+  }
+  gp_kernel_int <- if (gp_kernel == "matern52") 2L else 1L
 
   if(!is.numeric(num_dim) || length(num_dim) != 1 || num_dim < 1 || num_dim %% 1 != 0) {
     stop("num_dim should be a whole number of 1 or more.")
@@ -388,7 +395,8 @@ id_sim_gen <- function(num_person=20,num_items=50,
                           ideal_pts=ideal_pts_mean,
                           rho=gp_rho_gen,
                           alpha=gp_alpha_gen,
-                          sigma=gp_nugget)
+                          sigma=gp_nugget,
+                          gp_kernel=gp_kernel_int)
         # loop over persons and construct GP with stan code
       
         stan_code <- system.file("stan_files","sim_gp.stan",
@@ -709,6 +717,7 @@ id_sim_gen <- function(num_person=20,num_items=50,
                             ar_adj=ar_adj,
                             gp_rho=gp_rho_gen,
                             gp_alpha=gp_alpha_gen,
+                            gp_kernel=gp_kernel,
                             cov_effect=cov_effect,
                             person_x=person_x,
                             person_cov_effect=person_cov_effect_final,
