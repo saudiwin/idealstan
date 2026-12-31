@@ -914,6 +914,11 @@ id_make <- function(score_data=NULL,
 #' pooled across time points T). A higher value will result in wigglier time series. 
 #' There is no "correct" value but lower values are likely more stable and easier to 
 #' identify.
+#' @param spline_sd Optional prior standard deviation for the B-spline basis
+#' coefficients (`a_raw`) when `vary_ideal_pts = 'splines'`. Default is `NULL`,
+#' which uses `person_sd` (backward-compatible default). Setting a smaller
+#' `spline_sd` than `person_sd` separates within-person spline amplitude from
+#' across-person baseline ideology spread (`L_full`).
 #' @param boundary_prior If your time series has very low variance (change over time),
 #' you may want to use this option to put a boundary-avoiding inverse gamma prior on
 #' the time series variance parameters if your model has a lot of divergent transitions. 
@@ -1129,6 +1134,7 @@ id_estimate <- function(idealdata=NULL,model_type=2,
                         time_var=10,
                         spline_knots=NULL,
                         spline_degree=2,
+                        spline_sd=NULL,
                         ar1_up=1,
                         ar1_down=-1,
                         boundary_prior=NULL,
@@ -1277,6 +1283,7 @@ id_estimate <- function(idealdata=NULL,model_type=2,
                          time_var=time_var,
                          spline_knots=spline_knots,
                          spline_degree=spline_degree,
+                         spline_sd=spline_sd,
                          ar1_up=ar1_up,
                          ncores=ncores,
                          ar1_down=ar1_down,

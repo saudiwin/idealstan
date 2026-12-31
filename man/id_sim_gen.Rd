@@ -39,7 +39,7 @@ id_sim_gen(
   sigma_sd = 1,
   spline_knots = NULL,
   spline_degree = 2,
-  spline_intercept_sd = 0.5,
+  spline_intercept_sd = NULL,
   spline_basis_sd = 0.5,
   phi = 1,
   binom_trials = 10,
@@ -185,11 +185,15 @@ the number of time points.}
 quadratic polynomial. A value of 1 will result in independent knots (essentially
 pooled across time points T). A higher value will result in wigglier time series.}
 
-\item{spline_intercept_sd}{The SD of the Normal distribution (centered on 0) used to
-draw the intercept for the basis spline function}
+\item{spline_intercept_sd}{Optional SD of the Normal distribution (centered on 0)
+used to draw the person-level baseline intercept for \code{time_process = 'splines'}.
+Default is \code{NULL}, which draws person baselines via \code{ideal_pts_sd} (matching
+\code{time_process = 'GP'} and \code{id_estimate()}'s \code{L_full[s] + (sp - mean(sp))}
+parameterization).}
 
 \item{spline_basis_sd}{The SD of the Normal distribution (centered on 0) for the
-coefficients used to create the simulated ideal points from the spline function}
+basis coefficients used to create centered spline deviations around each person's
+baseline ideal point}
 
 \item{phi}{The phi (dispersion) parameter for the ordered beta distribution
 deviation of the outcome (i.e. the square root of the variance).}

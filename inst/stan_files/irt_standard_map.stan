@@ -194,6 +194,7 @@ data {
   array[num_corr] int<lower=1, upper=num_bills> corr_items; // those items
   real<lower=0> discrim_corr_eta; // prior on their correlation: (rho + 1)/2 ~ beta(eta, eta)
   real legis_sd;
+  real<lower=0> spline_sd;
   real diff_abs_sd;
   real diff_reg_sd;
   array[num_restrict_high] real<lower=0> restrict_sd_high;
@@ -485,7 +486,7 @@ parameters {
   vector<lower=0>[num_ordbeta] phi;
   vector<lower=0>[num_var] extra_sd;
   vector<lower=0>[gp_N] time_var_gp_free;
-  vector<lower=0>[(T>1 && time_proc!=4) ? num_legis : 0] time_var_free;
+  vector<lower=0>[(T>1 && (time_proc==2 || time_proc==3)) ? num_legis : 0] time_var_free;
   array[num_legis] row_vector[num_basis > 1 ? num_basis : 0] a_raw;
   // dimensions 2 to D (all zero-length when D = 1)
   matrix[num_legis, Dm] L_full_d; // ideal points
@@ -506,9 +507,8 @@ parameters {
 transformed parameters {
 
   array[T] vector[(T>1 && S_type==0) ? num_legis : 0] L_tp1;
-  array[num_basis > 1 && S_type==0 ? num_legis : 0] row_vector[num_basis] a;
   vector[num_bills] sigma_reg_full;
-  vector[(T>1 && S_type==0 && time_proc!=4) ? num_legis : 0] time_var_full;
+  vector[(T>1 && S_type==0 && (time_proc==2 || time_proc==3)) ? num_legis : 0] time_var_full;
   //vector[S_type==0 ? gp_N : 0] time_var_gp_full;
   vector[S_type==0 ? gp_N : 0] m_sd_full;
   //vector[S_type==0 ? gp_N : 0] gp_sd_full;
@@ -564,17 +564,10 @@ transformed parameters {
     }
   }
 
-  if(T>1 && S_type==0 && time_proc!=4) {
+  if(T>1 && S_type==0 && (time_proc==2 || time_proc==3)) {
     time_var_full = time_var_free;
   }
 
-  if(T>1 && num_basis>1 && S_type==0) {
-    
-    for(n in 1:num_legis)
-              a[n] = a_raw[n] * time_var_free[n];
-    
-  }
-  
     sigma_reg_full = sigma_reg_free;
 
   if(T>1 && S_type==0) {
@@ -726,7 +719,7 @@ for(n in 1:num_legis) {
     
     // splines define priors for time series values
     for(n in 1:num_legis)
-            a_raw[n] ~ normal(0,legis_sd);
+            a_raw[n] ~ normal(0,spline_sd);
     
   } 
   
@@ -736,19 +729,22 @@ for(n in 1:num_legis) {
   }
   
   if(T>1 && S_type==0) {
-    
-    if(inv_gamma_beta>0) {
-      
-      time_var_free ~ inv_gamma(2,inv_gamma_beta);
+    if(time_proc == 2 || time_proc == 3) {
+      if(inv_gamma_beta>0) {
         
-    } else {
-      
-      time_var_free ~ exponential(time_var_sd);    
+        time_var_free ~ inv_gamma(2,inv_gamma_beta);
+          
+      } else {
         
+        time_var_free ~ exponential(time_var_sd);    
+          
+      }
     }
-    //time_var_gp_free ~ inv_gamma(5,5); // tight-ish prior on additional variances
-    time_var_gp_free ~ exponential(gp_rho);
-    m_sd_free ~ exponential(gp_alpha);
+    if(time_proc == 4) {
+      //time_var_gp_free ~ inv_gamma(5,5); // tight-ish prior on additional variances
+      time_var_gp_free ~ exponential(gp_rho);
+      m_sd_free ~ exponential(gp_alpha);
+    }
   }
 
   //priors for parameters not included in reduce_sum
@@ -997,7 +993,7 @@ if(S_type==1 && const_type==1) {
       } else if(time_proc == 5) {
 
         for(n in 1:num_legis) {
-          for(d in 1:Dm) a_raw_d[n, d] ~ normal(0, legis_sd);
+          for(d in 1:Dm) a_raw_d[n, d] ~ normal(0, spline_sd);
         }
 
       }
@@ -1054,6 +1050,7 @@ if(S_type==1 && const_type==1) {
         discrim_abs_scale,
         discrim_abs_shape,
         legis_sd,
+        spline_sd,
         diff_abs_sd,
         diff_reg_sd,
         ar_prior,

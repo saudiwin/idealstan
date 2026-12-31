@@ -105,10 +105,14 @@
 #' @param spline_degree The degree of the spline polynomial. The default is 2 which is a 
 #' quadratic polynomial. A value of 1 will result in independent knots (essentially 
 #' pooled across time points T). A higher value will result in wigglier time series.
-#' @param spline_intercept_sd The SD of the Normal distribution (centered on 0) used to
-#' draw the intercept for the basis spline function
+#' @param spline_intercept_sd Optional SD of the Normal distribution (centered on 0)
+#' used to draw the person-level baseline intercept for `time_process = 'splines'`.
+#' Default is `NULL`, which draws person baselines via `ideal_pts_sd` (matching
+#' `time_process = 'GP'` and `id_estimate()`'s `L_full[s] + (sp - mean(sp))`
+#' parameterization).
 #' @param spline_basis_sd The SD of the Normal distribution (centered on 0) for the 
-#' coefficients used to create the simulated ideal points from the spline function
+#' basis coefficients used to create centered spline deviations around each person's
+#' baseline ideal point
 #' @param phi The phi (dispersion) parameter for the ordered beta distribution
 #' deviation of the outcome (i.e. the square root of the variance).
 #' @param binom_trials If `model_type` is `'binomial'`, the number of trials for each
@@ -166,7 +170,7 @@ id_sim_gen <- function(num_person=20,num_items=50,
                        sigma_sd=1,
                        spline_knots=NULL,
                        spline_degree=2,
-                       spline_intercept_sd=0.5,
+                       spline_intercept_sd=NULL,
                        spline_basis_sd=0.5,
                        phi=1,
                        binom_trials=10,
@@ -453,17 +457,20 @@ id_sim_gen <- function(num_person=20,num_items=50,
       
         num_basis <- nrow(B)
       
-        spline_int <- rnorm(num_person, 0, spline_intercept_sd)
+        ideal_pts_mean <- if(is.null(spline_intercept_sd)) {
+          draw_persons()
+        } else {
+          rnorm(num_person, 0, spline_intercept_sd)
+        }
+        spline_int <- ideal_pts_mean
         spline_basis <- sapply(1:num_person, function(i) {
-          rnorm(num_basis , 0, spline_basis_sd)
-                })
+          rnorm(num_basis, 0, spline_basis_sd)
+        })
       
         ideal_pts <- sapply(1:num_person, function(i) {
-        
-          #as.vector(spline_int[i] * (1:time_points) + spline_basis[,i] %*% B)
-          as.vector(spline_basis[,i] %*% B)
-        
-          })
+          sp <- as.vector(spline_basis[,i] %*% B)
+          ideal_pts_mean[i] + (sp - mean(sp))
+        })
       
         ideal_pts <- t(ideal_pts)
       
