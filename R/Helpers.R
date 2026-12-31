@@ -32,6 +32,13 @@
   if(!exists("discrim_corr_eta", inherits=FALSE)) discrim_corr_eta <- 2
   if(!exists("num_dim", inherits=FALSE)) num_dim <- 1
   if(!exists("restrict_ind_dim", inherits=FALSE)) restrict_ind_dim <- NULL
+  if(!exists("gp_kernel", inherits=FALSE)) gp_kernel <- "exp_quad"
+
+  if (!is.character(gp_kernel) || length(gp_kernel) != 1L ||
+      !(gp_kernel %in% c("exp_quad", "matern52"))) {
+    stop("gp_kernel must be either 'exp_quad' or 'matern52'.", call. = FALSE)
+  }
+  gp_kernel_int <- if (gp_kernel == "matern52") 2L else 1L
 
   # check on restriction length
   
@@ -530,6 +537,7 @@
   gp_rho=gp_rho,
   gp_alpha=gp_alpha,
   gp_nugget=gp_nugget,
+  gp_kernel=gp_kernel_int,
   id_refresh=id_refresh,
   sum_vals=as.matrix(sum_vals),
   const_type=switch(const_type,
@@ -810,6 +818,7 @@
                     gp_rho=gp_rho,
                     gp_alpha=gp_alpha,
                     gp_nugget=gp_nugget,
+                    gp_kernel=gp_kernel_int,
                     id_refresh=id_refresh,
                     sum_vals=as.matrix(sum_vals),
                     const_type=switch(const_type,

@@ -102,6 +102,7 @@ real partial_sum(array[,] int y_slice,
                  array[] vector ordbeta_cut,
                  real gp_rho,
                  real gp_alpha,
+                 int gp_kernel,
                  real ar1_down,
                  real ar1_up,
                  int D, // number of dimensions
@@ -363,11 +364,11 @@ real partial_sum(array[,] int y_slice,
             // } else {
               
               if(debug_mode==2) {
-                term = sum(gp_exp_quad_cov(time_ind, m_sd_free[s], time_var_gp_free[s]) + diag_matrix(rep_vector(gp_nugget,T)));
-                print("Calculated gp_exp_quad_cov(time_ind, m_sd_par, time_var_gp_free[s]) + diag_matrix(rep_vector(gp_sd_free[1],T)): ", term);
+                term = sum(gp_cov_matrix(time_ind, m_sd_free[s], time_var_gp_free[s], gp_kernel) + diag_matrix(rep_vector(gp_nugget,T)));
+                print("Calculated gp_cov_matrix(time_ind, m_sd_free[s], time_var_gp_free[s], gp_kernel) + diag_matrix(rep_vector(gp_nugget,T)): ", term);
               }
               
-              cov =   gp_exp_quad_cov(time_ind, m_sd_free[s], time_var_gp_free[s]) + diag_matrix(rep_vector(gp_nugget,T));
+              cov = gp_cov_matrix(time_ind, m_sd_free[s], time_var_gp_free[s], gp_kernel) + diag_matrix(rep_vector(gp_nugget,T));
 
             L_cov = cholesky_decompose(cov);
             

@@ -45,7 +45,7 @@
     "normal_mods","1","2","ordbeta_cut",
     "item_discrimination", "item_orig", "mean_est1", "ordbeta_mods",
     "person_orig", "time_points", "ar_prior", "gp_rho", "gp_alpha",
-    "gp_nugget", "spline_knots", "keep_param", "legis", "median_pt",
+    "gp_nugget", "gp_kernel", "spline_knots", "keep_param", "legis", "median_pt",
     "low_pt", "high_pt", "param_id", "ci_type", "ci_value", "id_num",
     "long_name", "obs_type", "value", "avg", "high", "low", "Params",
     "this_model", "draws", "estimate", "rhat", "ess_bulk", "ess_tail",

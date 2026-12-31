@@ -68,6 +68,7 @@ id_estimate(
   gp_nugget = 0.1,
   gp_rho = 0.5,
   gp_alpha = 0.5,
+  gp_kernel = "exp_quad",
   backend = NULL,
   cmdstan_path_user = NULL,
   map_over_id = "persons",
@@ -356,14 +357,19 @@ of the ordered beta distribution. Default is c(1,1), which is uninformative.}
 
 \item{ordbeta_cut_phi}{A value for the phi paremeter of the induced dirichlet distribution used for ordered beta cutpoint priors. Default is 0, which is weakly informative.}
 
-\item{gp_nugget}{The nugget of the squared-exponential kernel (equals additional
+\item{gp_nugget}{The nugget of the GP covariance kernel (equals additional
 variance of the GP-distributed ideal points)}
 
-\item{gp_rho}{The mean of the exponential prior of the rho parameters of the GP
-squared-exponential kernel}
+\item{gp_rho}{The mean of the exponential prior of the rho (length-scale)
+parameters of the GP kernel}
 
-\item{gp_alpha}{The mean of the exponential prior of the alpha parameters of the
-GP squared-exponential kernel}
+\item{gp_alpha}{The mean of the exponential prior of the alpha (marginal SD)
+parameters of the GP kernel}
+
+\item{gp_kernel}{The covariance kernel used when \code{vary_ideal_pts = 'GP'}:
+either \code{'exp_quad'} (the default squared-exponential / RBF kernel) or
+\code{'matern52'} (the twice-differentiable Matern 5/2 kernel, which allows sharper
+trajectory changes while retaining smooth multi-period pooling).}
 
 \item{backend}{The R package used to run Stan: \code{"cmdstanr"}, which runs a
 CmdStan installation, or \code{"stanr"}, which runs Stan inside R and doesn't need

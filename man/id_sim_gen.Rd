@@ -45,7 +45,8 @@ id_sim_gen(
   binom_trials = 10,
   gp_rho = 0.5,
   gp_alpha = 0.5,
-  gp_nugget = 0.1
+  gp_nugget = 0.1,
+  gp_kernel = "exp_quad"
 )
 }
 \arguments{
@@ -197,14 +198,16 @@ deviation of the outcome (i.e. the square root of the variance).}
 outcome: either a single number or a vector with one value per person-item observation.
 The simulated data has these in the column \code{outcome_trials}.}
 
-\item{gp_rho}{The rho parameter to the squared exponential kernel function
-for the GP model}
+\item{gp_rho}{The rho (length-scale) parameter for the GP kernel function}
 
-\item{gp_alpha}{The alpha parameter to the squared exponential kernel function
-for the GP model}
+\item{gp_alpha}{The alpha (marginal SD) parameter for the GP kernel function}
 
-\item{gp_nugget}{The nugget of the squared-exponential kernel (equals additional
+\item{gp_nugget}{The nugget of the GP covariance kernel (equals additional
 variance of the GP-distributed ideal points)}
+
+\item{gp_kernel}{The covariance kernel used when \code{time_process = 'GP'}:
+either \code{'exp_quad'} (default squared-exponential / RBF kernel) or
+\code{'matern52'} (Matern 5/2 kernel).}
 }
 \value{
 The results is a \code{idealdata} object that can be used in the

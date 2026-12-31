@@ -957,12 +957,16 @@ id_make <- function(score_data=NULL,
 #' in the induced dirichlet distribution. This distribution is used for the cutpoints
 #' of the ordered beta distribution. Default is c(1,1), which is uninformative.
 #' @param ordbeta_cut_phi A value for the phi paremeter of the induced dirichlet distribution used for ordered beta cutpoint priors. Default is 0, which is weakly informative.
-#' @param gp_nugget The nugget of the squared-exponential kernel (equals additional
+#' @param gp_nugget The nugget of the GP covariance kernel (equals additional
 #' variance of the GP-distributed ideal points)
-#' @param gp_alpha The mean of the exponential prior of the alpha parameters of the 
-#' GP squared-exponential kernel
-#' @param gp_rho The mean of the exponential prior of the rho parameters of the GP
-#' squared-exponential kernel
+#' @param gp_alpha The mean of the exponential prior of the alpha (marginal SD)
+#' parameters of the GP kernel
+#' @param gp_rho The mean of the exponential prior of the rho (length-scale)
+#' parameters of the GP kernel
+#' @param gp_kernel The covariance kernel used when `vary_ideal_pts = 'GP'`:
+#' either `'exp_quad'` (the default squared-exponential / RBF kernel) or
+#' `'matern52'` (the twice-differentiable Matern 5/2 kernel, which allows sharper
+#' trajectory changes while retaining smooth multi-period pooling).
 #' @param backend The R package used to run Stan: `"cmdstanr"`, which runs a
 #' CmdStan installation, or `"stanr"`, which runs Stan inside R and doesn't need
 #' CmdStan. The default (`NULL`) uses the option `idealstan.backend` if it is set
@@ -1142,6 +1146,7 @@ id_estimate <- function(idealdata=NULL,model_type=2,
                         gp_nugget=.1,
                         gp_rho=.5,
                         gp_alpha=.5,
+                        gp_kernel="exp_quad",
                         backend=NULL,
                         cmdstan_path_user=NULL,
                         map_over_id="persons",
@@ -1287,6 +1292,7 @@ id_estimate <- function(idealdata=NULL,model_type=2,
                          gp_nugget=gp_nugget,
                          gp_rho=gp_rho,
                          gp_alpha=gp_alpha,
+                         gp_kernel=gp_kernel,
                          map_over_id=map_over_id,
                          het_var=het_var, 
                          debug_mode=debug_mode,
